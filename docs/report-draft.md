@@ -5,6 +5,10 @@ Graduation Project Report
 Student: Ömer Faruk Soylu
 Repository: https://github.com/omerfaruksoylu/consultant-management-system
 
+## Abstract
+
+Departments that work with consulting firms usually plan the consultants' work in meetings and manually prepared schedules, and the planner has to remember each consultant's working days, leave days, weekly day limit and monthly budget. This project developed the Consultant Management System, a web application in which these four restrictions are checked automatically when a task is assigned. The system was built with FastAPI, server-rendered Jinja2 pages, SQLAlchemy and SQLite. It supports three roles (admin, planner and consultant), separates the data of departments, and stores passwords as salted hashes. 15 automated tests (unit, system and performance tests) pass, the planner page of a department with 51 consultants loads in 0.030 seconds, and the project was installed from a fresh clone by following the README. The main limitations are the missing user management and the list view instead of a calendar for consultants.
+
 ## 1. Introduction
 
 Many companies work with consulting firms. Working with a consulting firm is often cheaper, and the company does not have to manage salary payments or insurance for each person. Companies can also choose the best firm and end the collaboration whenever they want.
@@ -72,7 +76,7 @@ Table 1 shows the three user roles of the system and what each role can do.
 
 ## 7. Functional Requirements
 
-Table 2 lists the functional requirements. Each requirement has a priority: Must (required for the first version), Should (important but can come later) or Could (only if time allows).
+Table 2 lists the functional requirements; their final status is shown in Table 17 (section 17.1). Each requirement has a priority: Must (required for the first version), Should (important but can come later) or Could (only if time allows).
 
 *Table 2: Functional requirements*
 
@@ -269,559 +273,175 @@ Two changes were made after the Week 2 requirements. First, the user interface w
 
 ## 13. Implementation
 
-### 13.1 Implementation Overview
+### 13.1 Overview and Technologies
 
-In Week 4, I implemented the first working prototype of the system. It covers FR-05, which is the main requirement of the project: the system must reject a task assignment that breaks one of the four restriction types and show the reason. The prototype is a single web page. The planner selects a consultant, enters a date and a task title, and sends the form. The system checks the restrictions. If the assignment is allowed, the task is saved in the database and appears in the task table. If it is not allowed, nothing is saved and the reason is shown on the page.
+The system was implemented between Week 4 and Week 8 in five development stages (section 16). It follows the architecture of Figure 1 without changes: the browser sends forms to a FastAPI application, which checks the login, role and department, runs the restriction check and stores the data in SQLite. Table 12 lists the final technologies and versions.
 
-The prototype has clear boundaries. It has no login, roles or departments yet (FR-01, FR-02, NFR-01, NFR-02). Consultants and leave days cannot be added from the interface yet (FR-03, FR-04); two consultants with invented names ("Ayse Demo" and "Mehmet Demo") and one leave day are added automatically when the application starts for the first time. These parts are planned for Week 5.
+*Table 12: Technologies used (final versions)*
 
-### 13.2 Development Environment and Technologies
-
-Table 12 lists the actual tools and versions used in Week 4. The exact package versions are saved in `backend/requirements.txt`, so the same environment can be created on another computer.
-
-*Table 12: Development environment*
-
-| Tool / library | Version | Role in the project |
+| Technology | Version | Purpose |
 |---|---|---|
-| Windows 11, VS Code | – | Operating system and code editor |
 | Python | 3.14.7 | Programming language |
-| FastAPI | 0.163.1 | Web framework: receives requests and calls the right function |
-| Uvicorn | 0.54.0 | Server that runs the FastAPI application on http://127.0.0.1:8000 |
-| SQLAlchemy | 2.1.8 | Connects Python code to the database |
-| SQLite | (included in Python) | Database stored in one file, `backend/cms.db` |
-| Jinja2 | 3.1.6 | Creates the HTML page from a template and Python data |
-| python-multipart | 0.0.34 | Needed by FastAPI to read HTML form data |
-| pytest | 9.2.0 | Runs the automated tests |
-| Git, GitHub | – | Version control and project history |
+| FastAPI, Uvicorn | 0.163.2, 0.54.0 | Web application and server |
+| Jinja2 | 3.1.6 | Server-rendered HTML pages |
+| SQLAlchemy, SQLite | 2.1.9 | Database access and database file |
+| itsdangerous, python-dotenv | 2.2.0, 1.2.4 | Signed login cookie; settings from `.env` |
+| pytest, httpx2 | 9.2.0, 2.17.0 | Automated tests |
+| Poetry | 2.5.1 | Dependency management (`pyproject.toml`, `poetry.lock`) |
 
-All packages are installed in a virtual environment (`backend/venv`), which keeps the project's packages separate from other Python projects on the same computer. The `venv` folder and the database file are excluded from the repository with `.gitignore`. The technology choices follow the decisions in section 12.7 (ADR-01 and ADR-02).
+### 13.2 Main Modules
 
-### 13.3 Prototype Implementation
-
-The prototype follows the architecture in section 12.3. Table 13 shows the main files and their responsibilities.
-
-*Table 13: Source files of the prototype*
+*Table 13: Source files*
 
 | File | Responsibility |
 |---|---|
-| `backend/app/constraints.py` | Restriction check module. The function `check_assignment` checks the four restriction types in order and returns the first one that fails. It has no database or web code, so it can be tested on its own. |
-| `backend/app/database.py` | Database connection and three tables: `consultants`, `leave_days` and `tasks`. The tables are created automatically when the application starts. |
-| `backend/app/main.py` | FastAPI application. `GET /` shows the page. `POST /tasks` receives the form, reads the consultant's data from the database, calls the restriction check and saves the task if it is allowed. |
-| `backend/app/templates/index.html` | Jinja2 template: the form, the result message, the consultant table and the task table. |
-| `backend/tests/test_constraints.py` | Five automated tests: one allowed case and one test for each restriction type. |
+| `app/constraints.py` | Restriction check: the function `check_assignment` tests the four restriction types and returns the first one that fails. It contains no web or database code, so it can be tested alone. |
+| `app/database.py` | Database connection and the five tables of Table 8. |
+| `app/security.py` | Password hashing with PBKDF2-SHA256 and a random salt per user (NFR-01). |
+| `app/main.py` | Pages and forms: login, role check (`get_user`), department check (`find_consultant`), departments, consultants, leave days, task assignment and deletion, the consultant's own tasks. |
+| `app/templates/` | Jinja2 pages; `base.html` holds the common menu, style and message box. |
+| `tests/` | Unit, system and performance tests (section 14). |
 
-The flow of one task assignment is the same as in Table 7, without the login and department checks in step 2:
+### 13.3 Main Workflow
 
-1. **Input:** the planner selects "Ayse Demo", enters 2026-11-17 and the title "Budget check", and clicks "Assign". The browser sends a POST request to `/tasks`.
-2. **Processing:** FastAPI converts the form fields into Python values (a number, a date and a text). `main.py` reads the consultant's working days, limits, leave days and existing tasks from SQLite and passes them to `check_assignment`.
-3. **Output:** the assignment is allowed, so the task is saved and the page shows "Task assigned to Ayse Demo on 2026-11-17." in a green box (Figure 2). When a restriction is broken, the page shows the reason in a red box (Figures 3 and 4).
+1. **Input:** the planner selects a consultant, a date and a title and clicks "Assign".
+2. **Processing:** FastAPI checks that the user is a planner and that the consultant belongs to the planner's department. `main.py` reads the consultant's working days, limits, leave days and existing tasks and calls `check_assignment`.
+3. **Output:** if the assignment is allowed, it is saved and shown in the task table (Figure 2). Otherwise nothing is saved and the reason is shown (Figure 3).
 
-![Figure 2](weekly-progress/week-04/04-task-accepted.png)
+![Figure 2](weekly-progress/week-08/01-planner-final.png)
 
-*Figure 2: An allowed assignment. The task is saved and appears in the task table.*
-
-Figure 2 shows that the whole flow works: the form data reached FastAPI, passed the restriction check and was saved in the database, because the new row appears in the task table.
+*Figure 2: Planner page. The IT planner sees only the IT consultant; each task has a Delete button.*
 
 ![Figure 3](weekly-progress/week-04/05-not-working-day.png)
 
-*Figure 3: Rejection because the consultant does not work on Fridays*
+*Figure 3: A rejected assignment: the consultant does not work on Fridays.*
 
-![Figure 4](weekly-progress/week-04/05-weekly-limit.png)
+The admin adds departments (Figure 5), the planner adds consultants and leave days, and a consultant sees a read-only list of his or her own tasks (Figure 4). A user who opens a page of another role is sent to his or her own home page.
 
-*Figure 4: Rejection because the weekly limit (2 days) is already reached*
+![Figure 4](weekly-progress/week-08/02-consultant-my-tasks.png)
 
-Figures 3 and 4 show that a rejected assignment is not saved: the task table does not change, and the reason from the restriction check module is displayed to the planner.
+*Figure 4: The consultant's read-only list of own tasks*
 
-The restriction check module was also tested automatically. The output of the test run on my computer was:
+![Figure 5](weekly-progress/week-08/03-admin-departments.png)
 
-```
-platform win32 -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
-configfile: pytest.ini
-testpaths: tests
-collected 5 items
+*Figure 5: The admin adds a department*
 
-tests/test_constraints.py::test_allowed PASSED
-tests/test_constraints.py::test_non_working_day PASSED
-tests/test_constraints.py::test_leave_day PASSED
-tests/test_constraints.py::test_weekly_limit PASSED
-tests/test_constraints.py::test_monthly_budget PASSED
+### 13.4 Technical Challenges
 
-5 passed in 0.03s
-```
+- **Blocked library files.** In Week 4, Windows Smart App Control blocked the compiled `.pyd` files of SQLAlchemy 2.1.8, so the application did not start. I deleted these files; SQLAlchemy then used its pure Python versions. Turning off Smart App Control was rejected for security reasons. With SQLAlchemy 2.1.9 (Week 7) the problem did not occur again.
+- **Empty task titles.** A title of only spaces passed the browser's `required` check and was saved. I added a server-side check with `title.strip()`.
+- **Secrets in the code.** The first login version generated a random demo password and cookie key at every start. I moved both into a `.env` file, which is excluded from Git; `.env.example` lists the required settings.
 
-**Verification.** Table 14 lists the inputs that I tried in the running application, including normal, boundary and invalid inputs.
+## 14. Testing and Validation
 
-*Table 14: Verification of the prototype*
+### 14.1 Method
 
-| No | Input | Expected result | Actual result |
-|---|---|---|---|
-| P01 | Ayse Demo, 2026-11-16 (Monday), "Payroll report review" | Allowed | Allowed, task saved |
-| P02 | Ayse Demo, 2026-11-17 (Tuesday), "Budget check" | Allowed (second day of the week) | Allowed, task saved (Figure 2) |
-| P03 | Ayse Demo, 2026-11-20 (Friday) | Rejected: non-working day | Rejected: "Consultant does not work on Fridays." (Figure 3) |
-| P04 | Ayse Demo, a third day in the same week (boundary: weekly limit is 2) | Rejected: weekly limit | Rejected: "Weekly limit reached (2/2 days)." (Figure 4) |
-| P05 | Leave day | Rejected: leave day | Covered by the automated test `test_leave_day` |
-| P06 | Mehmet Demo, 2026-11-24, title containing only spaces | Rejected: empty title | **Defect:** the task was saved without a title (Figure 5). Corrected, see section 13.4 (Figure 6). |
+I used three methods. **Unit tests** check the restriction rules alone. **System tests** use FastAPI's `TestClient` (FastAPI, n.d.-c) to send real HTTP requests, as a browser would, and check both the returned page and the database; this tests login, role and department checks, forms, rules and storage together. A **performance test** measures NFR-03. All tests use pytest (pytest, n.d.) and a separate database file, `cms_test.db`, which is created again before every test, so the tests never change the development data.
 
-### 13.4 Technical Challenges and Solutions
+### 14.2 Test Cases and Results
 
-**Challenge 1: Windows blocked a part of SQLAlchemy.** After the database code was added, the application did not start. The error was:
+*Table 14: Test cases and results (Windows 11, Python 3.14.7)*
 
-```
-from sqlalchemy import select
-...
-ImportError: DLL load failed while importing _util_cy:
-Uygulama Denetimi ilkesi bu dosyayı engelledi.
-```
-
-The message means "the Application Control policy blocked this file". SQLAlchemy includes compiled `.pyd` files that make some operations faster, and the Smart App Control feature of Windows on my computer blocked them. I considered two solutions. Turning off Smart App Control was rejected, because it lowers the security of the computer and cannot be turned on again without resetting Windows. Instead, I deleted the eight `.pyd` files inside `venv\Lib\site-packages\sqlalchemy`. SQLAlchemy also contains the same code as normal Python files and uses them when the compiled files are missing. After this, the application started without errors. The cost is a small loss of speed, which is not noticeable with the small amount of data in this project. Because the files come back when the packages are reinstalled, this step was added to the README.
-
-**Challenge 2: A task without a title was accepted (P06).** The title field in the form has the HTML attribute `required`, so an empty field cannot be sent. However, when I typed only spaces, the browser accepted the field as filled, and the task was saved without a visible title (Figure 5). The reason is that Python treats a text that contains only spaces as a non-empty value. I added a check in `main.py` that removes the spaces at the beginning and end of the title (`title.strip()`) and rejects the assignment if nothing remains. The check is done on the server, because the browser check can be bypassed by sending a request without the form. After the fix, the same input is rejected with "Task title cannot be empty." (Figure 6), and normal assignments still work. The fix is in commit `86b5699`.
-
-![Figure 5](weekly-progress/week-04/06-bug-empty-title.png)
-
-*Figure 5: Before the fix. A task containing only spaces as its title was saved (row 2026-11-24).*
-
-![Figure 6](weekly-progress/week-04/07-bug-fixed.png)
-
-*Figure 6: After the fix. The same input is rejected with a clear message.*
-
-### 13.5 Development Process — Stage 1
-
-*Table 15: Development Stage 1 record*
-
-| Field | Description |
-|---|---|
-| Date | 16 November 2026 |
-| Objective | Demonstrate that the selected approach (FastAPI, Jinja2, SQLAlchemy and SQLite) works for the main workflow of the system (FR-05). |
-| Implemented feature | Task assignment page: form → restriction check → task saved or rejected with the reason. Database with three tables and demo data. |
-| Technical decision | The restriction check is kept in a separate module (`constraints.py`) without database or web code. The web part only reads the data and calls it. This makes the rules testable without starting the server and keeps them in one place. |
-| Problem | (1) Windows Smart App Control blocked compiled SQLAlchemy files. (2) A title containing only spaces was accepted. |
-| Solution | (1) Removed the compiled files so SQLAlchemy uses its Python versions. (2) Added a server-side check for an empty title. |
-| Commits | `1c9b5ac` project set-up; `a556657` restriction check and tests; `a044845` task assignment page; `86b5699` empty title fix |
-| Evidence | Figures 2–6, Table 14, test output in section 13.3 |
-| Next step | Week 5: forms for adding consultants and leave days, login with three roles and department separation. |
-
-### 13.6 Limitations and Next Steps
-
-The prototype has the following known limitations:
-
-- There is no login, so anyone who opens the page can assign tasks. Roles and departments are planned for Week 5 (FR-01, FR-02, NFR-01, NFR-02).
-- Consultants and leave days can only be added in the code (demo data), not from the interface (FR-03, FR-04).
-- The task table shows the consultant's id instead of the name.
-- If the form is sent with a consultant id that does not exist (possible only without the browser form), the server returns an error (HTTP 500) instead of a clear message. This will be handled in Week 5 as part of input validation.
-- Week 5 will continue with the remaining Must requirements. Table 16 shows the status of the requirements at the end of Week 4.
-
-*Table 16: Requirement status at the end of Week 4*
-
-| ID | Week 4 status | Week 5 target |
-|---|---|---|
-| FR-01 Login and roles | Not implemented | Implement |
-| FR-02 Departments | Not implemented | Implement |
-| FR-03 Add consultant | Database table ready; no form (demo data only) | Implement the form |
-| FR-04 Add leave days | Database table ready; no form (demo data only) | Implement the form |
-| FR-05 Restriction check | Implemented and verified | Improve input validation |
-| FR-06 Consultant view | Not implemented | Week 5 or 6 |
-| NFR-01 Password hashing | Not implemented | Implement with login |
-| NFR-02 Department isolation | Not implemented | Implement with departments |
-| NFR-03 Performance | Not evaluated | Week 6 |
-
-## 14. Core Implementation (Week 5)
-
-### 14.1 Review of the Week 4 Prototype and Plan
-
-At the end of Week 4, only FR-05 (the restriction check) worked. Table 16 showed that the most important missing parts for the main user scenario were the forms for entering consultants and leave days (FR-03, FR-04), and the login with roles and departments (FR-01, FR-02, NFR-01, NFR-02). Without them, the planner could not enter real data and every user could see and change everything. Based on this, I planned Week 5 in this order: first data entry (Stage 2), then login, roles and department separation (Stage 3), and finally code-quality improvements. Table 17 shows the status of the requirements at the end of Week 5.
-
-*Table 17: Requirement status at the end of Week 5*
-
-| ID | Week 4 status | Week 5 result |
-|---|---|---|
-| FR-01 Login and roles | Not implemented | Implemented (Stage 3): admin, planner, consultant |
-| FR-02 Departments | Not implemented | Implemented (Stage 3): the admin adds departments; each planner and consultant belongs to one |
-| FR-03 Add consultant | Demo data only | Implemented (Stage 2) |
-| FR-04 Add leave days | Demo data only | Implemented (Stage 2) |
-| FR-05 Restriction check | Implemented | Unchanged; now also works with data entered through the forms |
-| FR-06 Consultant view | Not implemented | Implemented (Stage 3): read-only list of the consultant's own tasks |
-| NFR-01 Password hashing | Not implemented | Implemented: salted PBKDF2-SHA256 hashes |
-| NFR-02 Department isolation | Not implemented | Implemented: a planner only sees and changes the data of his or her department |
-| NFR-03 Performance | Not evaluated | Planned for Week 6 |
-
-### 14.2 Implementation
-
-**Stage 2 — data entry.** A new page, `/consultants`, contains two forms. The first form adds a consultant with a name, working days (check boxes Monday–Friday), a weekly limit and a monthly budget. The second form adds a leave day for a selected consultant. Both forms are processed in `main.py` and saved in the existing SQLite tables. The important result is that data entered through the forms is used directly by the restriction check from Week 4. Figure 7 shows a new consultant, "Zeynep Demo", added through the form. After a leave day on 2026-11-26 was added for her, an assignment on that day was rejected (Figure 8).
-
-![Figure 7](weekly-progress/week-05/01-consultant-added.png)
-
-*Figure 7: Stage 2. A consultant added through the form appears in the table.*
-
-![Figure 8](weekly-progress/week-05/03-leave-day-blocks-task.png)
-
-*Figure 8: Stage 2. A leave day entered through the form blocks a task assignment.*
-
-**Stage 3 — login, roles and departments.** Stage 3 connects the parts of the system into the workflow described in the Week 3 architecture (Table 7): login → role and department check → restriction check → database → page. Two tables were added: `departments` and `users`. Each user has a role. A planner belongs to a department, and a consultant user is linked to a consultant record. After a successful login, the server stores the user's id in a signed cookie. On every request, the function `get_user` reads the cookie and checks the role. A user who opens a page of another role is sent to his or her own home page, and a visitor who is not logged in is sent to the login page. The planner's lists contain only the consultants of the planner's department, and the function `find_consultant` rejects a consultant from another department even if the request is sent without the form. The admin manages departments, and a consultant sees a read-only list of his or her own tasks. Figure 10 shows the planner of the IT department, who sees only the IT consultant.
-
-![Figure 9](weekly-progress/week-05/05-login-page.png)
-
-*Figure 9: Stage 3. The login page shown to a visitor who is not logged in*
-
-![Figure 10](weekly-progress/week-05/07-planner-it.png)
-
-*Figure 10: Stage 3. The IT planner sees only the consultants of the IT department.*
-
-**How Stage 3 differs from Stage 2.** Stage 2 added one new capability (entering data) to the existing page. Stage 3 changed how the whole system works: every page now depends on who the user is, and the same data is shown differently to the three roles and to different departments. It also completes all the Must requirements of the first version.
-
-Table 18 lists the files of the system at the end of Week 5.
-
-*Table 18: Source files at the end of Week 5*
-
-| File | Responsibility | Changed in |
-|---|---|---|
-| `app/constraints.py` | Restriction check (four restriction types) | Week 4, not changed |
-| `app/database.py` | SQLite connection and five tables: departments, users, consultants, leave_days, tasks | Week 4, Stage 3 |
-| `app/security.py` | Password hashing and verification | Stage 3 (new) |
-| `app/main.py` | Pages and form handling: login, departments, consultants and leave days, task assignment, own tasks; role and department checks | Week 4, Stages 2 and 3 |
-| `app/templates/base.html` | Common layout: menu, style, message box | Stage 3 (new) |
-| `app/templates/*.html` | One template per page: login, departments, consultants, index (task assignment), my_tasks | Stages 2 and 3 |
-| `.env.example` | List of required settings without real values | Stage 3 (new) |
-
-### 14.3 System Architecture
-
-The implemented system follows the architecture of Figure 1 (section 12.3), so the diagram did not need to be changed. Table 19 compares the planned and the implemented components.
-
-*Table 19: Planned and implemented architecture*
-
-| Component | Week 3 design | Current state |
-|---|---|---|
-| Web browser | Shows HTML pages and sends forms | Implemented as designed |
-| FastAPI application: login and department check | Planned | Implemented in Stage 3 (`get_user`, `find_consultant`) |
-| FastAPI application: restriction check | Planned | Implemented in Week 4 as a separate module (`constraints.py`) |
-| FastAPI application: Jinja2 templates | Planned | Implemented; in Stage 3 a common layout (`base.html`) was added |
-| SQLite database (SQLAlchemy) | Five tables (Table 8) | Implemented with the same five tables |
-| Password hashing | Library not decided | Implemented with the Python standard library (`hashlib`) instead of an external library; see section 14.4 |
-| Settings and secrets | Not part of the diagram | Added: `.env` file outside the repository; see section 14.5 |
-
-The only change in the data flow is that the login information is kept in a signed cookie in the browser between requests. This does not add a new component, because the cookie is created and checked inside the FastAPI application.
-
-### 14.4 Technology Stack
-
-Table 20 adds the technologies introduced in Week 5 to the environment in Table 12.
-
-*Table 20: Technologies added in Week 5*
-
-| Technology | Role | Reason for the choice |
-|---|---|---|
-| `hashlib.pbkdf2_hmac` (Python standard library) | Password hashing with a random salt per user | No extra package is needed. Packages such as bcrypt contain compiled files, and compiled SQLAlchemy files were already blocked by Windows on my computer (section 13.4). |
-| Starlette `SessionMiddleware` with itsdangerous 2.2.0 | Signed login cookie | Included in FastAPI's base framework; itsdangerous is pure Python. |
-| python-dotenv 1.2.4 | Reads settings from the `.env` file | Keeps the secret key and the demo password out of the source code and out of GitHub. |
-| Jinja2 template inheritance | Common page layout | Already part of Jinja2; removes repeated HTML. |
-
-### 14.5 Software Quality
-
-**Modularity and separation of concerns.** Each file has one responsibility (Table 18). The restriction rules (`constraints.py`) contain no web or database code, password handling is in `security.py`, and the database tables are in `database.py`. `main.py` connects them: it reads the form, checks the user, calls the rules and returns a page.
-
-**Improvement 1 — configuration and secrets.** The first Stage 3 version created a random demo password when the database was created and printed it once in the terminal, and it used a new random cookie key at every start. When testing it, I found this confusing: the password was easy to miss, and with `--reload` every code change logged the user out. I moved both values into a `.env` file that is read with python-dotenv. The `.env` file is excluded by `.gitignore`, and `.env.example` shows which settings are needed. If the settings are missing, the application stops with a clear message instead of starting with unsafe defaults:
-
-```
-RuntimeError: Missing settings: copy .env.example to .env and fill in the values.
-```
-
-**Improvement 2 — less repeated code.** Before Stage 3, every template contained its own copy of the style, the menu and the message box. With six pages and a menu that depends on the user's role, this would have meant changing the same lines in every file. I moved these parts into `base.html`; every page now only contains its own content (`{% extends "base.html" %}`).
-
-**Input validation and error handling.** Validation is done in two layers. The browser blocks empty required fields (`required`), and the server checks the rules that the browser cannot check or that can be bypassed. Table 21 lists the invalid inputs that I tried.
-
-*Table 21: Invalid inputs and error conditions*
-
-| Input | Result |
-|---|---|
-| New consultant without any working day | "Rejected: Select at least one working day." (Figure 11) |
-| New consultant with a name of spaces, or limits below 1 | "Rejected: Name cannot be empty." / "Rejected: Limits must be at least 1 day." |
-| Wrong password | "Wrong username or password." (Figure 12) |
-| Page opened without login | Redirect to the login page |
-| Consultant user opens a planner page | Redirect to "My tasks" |
-| Planner sends a consultant id of another department | "Rejected: Consultant not found in your department." (this also removes the HTTP 500 error from section 13.6) |
-| Missing `.env` settings | The application stops with the message shown above |
-
-![Figure 11](weekly-progress/week-05/04-no-working-day.png)
-
-*Figure 11: Server-side validation. A consultant without working days is rejected.*
-
-![Figure 12](weekly-progress/week-05/06-wrong-password.png)
-
-*Figure 12: A login with a wrong password is rejected.*
-
-### 14.6 Development Process — Stages 2 and 3
-
-*Table 22: Development Stage 2 record*
-
-| Field | Description |
-|---|---|
-| Date | 16 November 2026 |
-| Objective | Allow the planner to enter consultants and leave days instead of using demo data in the code. |
-| Requirement IDs | FR-03, FR-04 |
-| Implemented functionality | `/consultants` page with a form to add a consultant (name, working days, weekly limit, monthly budget) and a form to add a leave day; tables of consultants and leave days. |
-| Main files | `app/main.py` (`add_consultant`, `add_leave_day`), `app/templates/consultants.html` |
-| Engineering decision | Working days are stored in the same text format as before (for example "0,3"), so the Week 4 restriction check works with the new data without any change. |
-| Technical problem | When a required field was left empty, the browser stopped the form before it reached the server, so my first test of the "no working day" rule did not test the server code at all. |
-| Solution | I repeated the test with all required fields filled and no working day selected; the server then rejected the input with its own message (Figure 11). |
-| Evidence | Figures 7, 8 and 11 |
-| GitHub commit | [a1b51e4](https://github.com/omerfaruksoylu/consultant-management-system/commit/a1b51e4) |
-| Next step | Login, roles and departments (Stage 3) |
-
-*Table 23: Development Stage 3 record*
-
-| Field | Description |
-|---|---|
-| Date | 16–17 November 2026 |
-| Objective | Connect the components into the planned workflow: only logged-in users with the correct role can use a page, and each planner works only with his or her department. |
-| Requirement IDs | FR-01, FR-02, FR-06, NFR-01, NFR-02 |
-| Implemented functionality | Login and logout; three roles; departments page for the admin; department filter for planners; read-only "My tasks" page for consultants; salted password hashes. |
-| Main files | `app/security.py`, `app/database.py` (`Department`, `User`), `app/main.py` (`login`, `get_user`, `go_home`, `find_consultant`, `my_tasks`), `app/templates/base.html`, `login.html`, `departments.html`, `my_tasks.html` |
-| Engineering decision | Password hashing with the standard library instead of an external package, to avoid another compiled package being blocked by Windows (section 14.4). |
-| Technical problem | (1) The randomly generated demo password and cookie key were hard to use (section 14.5). (2) The existing `cms.db` did not have the new columns, because `create_all` only creates missing tables and does not change existing ones. |
-| Solution | (1) Settings moved to `.env`. (2) The development database was deleted and created again. A migration tool will be considered if the data must be kept in the future. |
-| Evidence | Figures 9, 10 and 12, Table 21 |
-| GitHub commit | [0afa240](https://github.com/omerfaruksoylu/consultant-management-system/commit/0afa240) |
-| Next step | Week 6: systematic testing of roles, department separation and the restriction check |
-
-### 14.7 Limitations and Week 6 Plan
-
-Known limitations at the end of Week 5:
-
-- The same leave day can be added twice for a consultant. It does not change the result of the restriction check, but it creates a duplicate row.
-- All demo users share one password from `.env`, and there is no page to create users or change passwords.
-- Tables show consultant ids and working-day numbers (for example "0,3") instead of names.
-- Only the restriction check has automated tests; the pages, roles and department separation were checked manually.
-
-In Week 6, I plan to test systematically: automated tests for login and roles, a test that a planner cannot see or change another department's data, boundary tests for the four restriction types, and a simple performance check for NFR-03.
-
-## 15. Testing and Validation (Week 6)
-
-### 15.1 Testing Methodology
-
-**Features and requirements to validate.** I tested the requirements implemented in Weeks 4 and 5. The tests focus on the behaviour that matters most for the users: who may do what (FR-01, NFR-02), whether the restriction check accepts and rejects the right assignments (FR-05, US-01), whether data entry works correctly (FR-04), and whether a consultant sees only his or her own tasks (FR-06, US-03). NFR-03 (performance) is checked with a measurement. FR-03 was already checked manually in Week 5 (Figures 7 and 11). FR-02 and NFR-01 are implemented but were not tested separately; this is recorded as a limitation in section 15.7.
-
-**Selected methods.** Table 24 shows the three methods used. Hardware, sensor and model tests do not apply to this project. Following the guidance that test quality and traceability matter more than the number of tests, I wrote one test per important behaviour and linked each test to a requirement.
-
-*Table 24: Testing methods*
-
-| Method | What is tested | Reason |
-|---|---|---|
-| Unit tests | `check_assignment` in `constraints.py` | The rules are the core of the system and have no web or database code, so they can be tested quickly and alone. These five tests exist since Week 4. |
-| System tests over HTTP | The whole application: login, role and department checks, forms, restriction check, database and the returned page | Most requirements describe what a user may or may not do. The tests send the same requests as a browser and check both the page and the database. |
-| Performance test | Loading time of the planner's page with a large department | NFR-03 sets a time limit that can only be checked by measuring it. |
-
-**Tools and environment.** All tests use pytest 9.2.0 on Windows with Python 3.14.7, on my development laptop. The system tests use FastAPI's `TestClient`, which sends HTTP requests directly to the application without starting the server (FastAPI, n.d.-c). It needs the package httpx2, which was added to `requirements.txt`.
-
-**Test isolation.** The application always used the database file `cms.db`. Because each test deletes and recreates the tables, running the tests would have deleted the developer's data. I made the database location configurable with the setting `CMS_DATABASE_URL` (default: `cms.db`). The file `tests/conftest.py` sets it to a separate file, `cms_test.db`, and also gives the tests their own secret key and demo password, so the tests do not need the `.env` file. A pytest fixture (pytest, n.d.) creates the tables again with the same demo data before every test, so each test starts from the same known state and does not depend on the others.
-
-**Test-case design.** Each system test follows the same pattern: log in as a given user, send a form, check the message on the page, and check whether the database changed. Checking the database is important: a rejected request must not save anything, even if the message looks correct.
-
-### 15.2 Test Cases and Results
-
-Table 25 lists the test cases. "Actual result" is the result of the final run after the correction described in section 15.4.
-
-*Table 25: Test cases and results*
-
-| ID | Component / objective | Input | Expected result | Actual result | Status |
-|---|---|---|---|---|---|
-| U01–U05 | Restriction check (unit) | Allowed day; Friday; leave day; third day in a week (limit 2); fourth day in a month (budget 3) | One allowed; four rejections | As expected | PASS |
-| T01 | Login: reject invalid credentials (FR-01) | planner_it with a wrong password | "Wrong username or password."; no access afterwards | Message shown; the next request was redirected to /login | PASS |
-| T02 | Role check (FR-01) | User ayse (consultant) opens the planner page and sends a task form | Redirect to /my-tasks; no task saved | Redirect; 0 tasks in the database | PASS |
-| T03 | Department isolation (NFR-02) | planner_hr sends a task for Ayse (IT department) | Rejected; nothing saved | "Consultant not found in your department."; 0 tasks | PASS |
-| T04 | Allowed assignment (FR-05) | Ayse, Monday 2026-11-16 | Saved and confirmed | "Task assigned to Ayse Demo on 2026-11-16."; 1 task | PASS |
-| T05 | Leave day (FR-05, US-01) | Ayse, 2026-11-18 (her leave day) | Rejected with the reason; not saved | "Consultant is on leave on 2026-11-18"; 0 tasks | PASS |
-| T06 | Duplicate leave day (FR-04) | The same leave day (2026-11-23) twice | Second request rejected; only one new row | First run: accepted twice, two rows (FAIL). After correction: "Rejected: 2026-11-23 is already a leave day." | FAIL → PASS |
-| T07 | Consultant view (FR-06, US-03) | Tasks for Ayse and for Mehmet; Ayse opens "My tasks" | Only her own task is shown | "Ayse task" shown, "Mehmet task" not shown | PASS |
-| P01 | Performance (NFR-03) | 51 consultants in one department, 1,050 tasks in November | Planner page loads in under 2 s | 0.030 s | PASS |
-
-The final run on my computer (header lines shortened):
-
-```
-platform win32 -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
-configfile: pytest.ini
-testpaths: tests
-collected 13 items
-
-tests/test_constraints.py::test_allowed PASSED
-tests/test_constraints.py::test_non_working_day PASSED
-tests/test_constraints.py::test_leave_day PASSED
-tests/test_constraints.py::test_weekly_limit PASSED
-tests/test_constraints.py::test_monthly_budget PASSED
-tests/test_performance.py::test_P01_department_page_with_50_consultants_loads_within_2_seconds PASSED
-tests/test_web.py::test_T01_wrong_password_is_rejected PASSED
-tests/test_web.py::test_T02_consultant_cannot_use_planner_pages PASSED
-tests/test_web.py::test_T03_planner_cannot_assign_to_other_department PASSED
-tests/test_web.py::test_T04_allowed_assignment_is_saved PASSED
-tests/test_web.py::test_T05_leave_day_is_rejected PASSED
-tests/test_web.py::test_T06_same_leave_day_cannot_be_added_twice PASSED
-tests/test_web.py::test_T07_consultant_sees_only_own_tasks PASSED
-
-13 passed in 4.36s
-```
-
-### 15.3 Validation
-
-Table 26 shows the evidence for each requirement. Seven of the nine requirements are supported by a passing test or by the manual checks of Week 5. FR-02 and NFR-01 work in every test, because all tests log in with hashed passwords and use the two demo departments, but no test checks them directly.
-
-*Table 26: Requirements and their evidence*
-
-| Requirement | Evidence | Result |
-|---|---|---|
-| FR-01 Login and roles | T01, T02 | Validated |
-| FR-02 Departments | Implemented (section 14.2); used by every test through the demo departments IT and HR | Not tested separately |
-| FR-03 Add consultant | Manual check, Week 5 (Figures 7, 11) | Validated manually |
-| FR-04 Add leave days | T06; Week 5 (Figure 8) | Validated after the correction in section 15.4 |
-| FR-05 Restriction check | U01–U05, T04, T05 | Validated |
-| FR-06 Consultant view | T07 | Validated; the view is a list, not a calendar (section 15.7) |
-| NFR-01 Password hashing | Implemented in `security.py` (section 14.4); every login in T01–T07 uses the hashed passwords | Not tested separately |
-| NFR-02 Department isolation | T03; Week 5 (Figure 10) | Validated |
-| NFR-03 Performance | P01 | Validated on the development laptop (0.030 s) |
-
-To check that the tests can really detect errors, I changed the code on purpose and ran the tests again. When the department check in `find_consultant` was removed, T03 failed. When the role check in `get_user` was removed, T02 failed. After the code was restored, all tests passed. This shows that the tests for NFR-02 and FR-01 would detect these errors if they were introduced by a later change.
-
-### 15.4 Failure, Diagnosis, Correction and Retest
-
-**Failure.** The first run of the new tests ended with "1 failed, 12 passed". T06 failed:
-
-```
-tests/test_web.py::test_T06_same_leave_day_cannot_be_added_twice FAILED
->       assert "already a leave day" in page.text
-...   <p class="ok">Leave day 2026-11-23 added.</p>
-...   <tr><td>2026-11-23</td><td>1</td></tr>
-...   <tr><td>2026-11-23</td><td>1</td></tr>
-1 failed, 12 passed in 4.74s
-```
-
-**Diagnosis.** The output shows that the second request also returned the success message, and that the leave-day table contained 2026-11-23 twice. The function `add_leave_day` in `main.py` checked that the consultant belonged to the planner's department, but did not check whether the leave day already existed, and the database table has no rule against duplicates. This had been recorded as a known limitation in section 14.7; the test made it reproducible.
-
-**Correction.** Before saving, `add_leave_day` now searches for a leave day with the same consultant and date. If one exists, nothing is saved and the planner sees "Rejected: 2026-11-23 is already a leave day."
-
-**Retest.** I ran the complete test suite again: all 13 tests passed (section 15.2). The failing test was committed first ([4c1c712](https://github.com/omerfaruksoylu/consultant-management-system/commit/4c1c712)) and the correction separately ([d334df0](https://github.com/omerfaruksoylu/consultant-management-system/commit/d334df0)), so the history shows the failure and the fix.
-
-### 15.5 Experimental Results
-
-The performance test P01 adds 50 consultants to the IT department and gives each of them a task on every working day of November 2026 (1,050 tasks). It then logs in as the IT planner and measures the time to load the task page. NFR-03 requires less than 2 seconds. The measured time on my laptop was:
-
-```
-NFR-03: 1050 tasks of 51 consultants loaded in 0.030 s
-```
-
-This is far below the limit. The measurement includes reading the data from SQLite and building the page with the template, but not the time the browser needs to draw the page, because the test client does not draw pages.
-
-### 15.6 Development Process — Stage 4
-
-*Table 27: Development Stage 4 record (Testing and Correction)*
-
-| Field | Description |
-|---|---|
-| Date and objective | 1 December 2026. Validate the implemented requirements with repeatable automated tests and correct the failures found. |
-| Functionality and technical decision | 7 system tests over HTTP, 5 unit tests and 1 performance test. I chose system tests over HTTP because most requirements describe what a user may do; one HTTP request checks the login, role check, form handling, restriction check and database together. The tests use a separate database so that they are repeatable and never change the development data. |
-| Problem and solution | (1) T06 failed: the same leave day could be saved twice, because `add_leave_day` did not look for an existing leave day. I added the check and reran the suite: 13/13 passed. (2) The tests would have deleted the development database; the database location was made configurable. |
-| Evidence and GitHub commits | Test output in sections 15.2 and 15.4; tests [4c1c712](https://github.com/omerfaruksoylu/consultant-management-system/commit/4c1c712); correction [d334df0](https://github.com/omerfaruksoylu/consultant-management-system/commit/d334df0) |
-| Next step | Week 7: dependency management, installation guide and a clean-installation test. |
-
-### 15.7 Remaining Limitations
-
-- FR-06 asks for a calendar; the consultant sees a list of tasks sorted by date. It contains the same information, but it is not a calendar view.
-- FR-02 (adding departments) and NFR-01 (password storage) have no separate tests. FR-03 was checked only manually (Week 5).
-- The pages were tested through HTTP, not in a real browser. Browser behaviour such as the `required` form attribute was checked manually in Weeks 4 and 5.
-- An invalid date sent without the form (for example "2026-13-01") is rejected by FastAPI with a technical error response (HTTP 422) instead of a friendly message. With the browser's date field this input cannot be entered.
-
-## 16. Reproducibility, Installation and Integration (Week 7)
-
-### 16.1 Integration of the Components
-
-All components were already connected at the end of Week 5, and the system tests of Week 6 exercise them together: each test sends an HTTP request from the browser side through FastAPI, the login, role and department checks, the restriction check module and SQLAlchemy to the SQLite database, and checks the page that Jinja2 builds from the result. The architecture in Figure 1 therefore did not change in Week 7. The work of this week concentrated on making the integrated system installable by another developer.
-
-### 16.2 Dependencies and Configuration
-
-Until Week 6, the dependencies were installed with pip from `requirements.txt`, which was created with `pip freeze`. This file had two weaknesses: it mixed the packages needed to run the application with the test tools, and it was a plain list of the packages on my computer rather than a description of what the project needs. In Week 7, I moved the dependency management to Poetry (Python Poetry, n.d.). The direct dependencies and their allowed version ranges are written in `backend/pyproject.toml`; the test tools pytest and httpx2 are in a separate development group. Poetry resolves all packages and writes their exact versions into `backend/poetry.lock`, so `poetry install` installs the same versions on every computer. The setting in `backend/poetry.toml` places the virtual environment in `backend/.venv`, which is excluded from Git. `requirements.txt` and the old `venv` folder were removed, so that there is only one source of dependency information. Table 28 lists the environment that was tested.
-
-*Table 28: Tested environment and dependencies*
-
-| Item | Version or file |
-|---|---|
-| Operating system | Windows 11 |
-| Python | 3.14.7 |
-| Poetry | 2.5.1 |
-| Application libraries (from `poetry.lock`) | FastAPI 0.163.2, Uvicorn 0.54.0, SQLAlchemy 2.1.9, Jinja2 3.1.6, python-multipart 0.0.34, itsdangerous 2.2.0, python-dotenv 1.2.4 |
-| Test tools (development group) | pytest 9.2.0, httpx2 2.17.0 |
-| Configuration | `.env` created from `.env.example` (secret key and demo password); not in Git |
-| Sample data | Created automatically on the first start: departments IT and HR, two consultants, four users |
-| Commands | Install `poetry install`; run `poetry run python -m uvicorn app.main:app`; test `poetry run python -m pytest` |
-
-### 16.3 Installation Guide
-
-The README was rewritten as a step-by-step installation guide: prerequisites with the tested versions, cloning, `poetry install`, creating and filling in `.env`, starting the server with the expected terminal output, an example use case, running the tests, and a table of common installation problems with their solutions. The guide is not repeated here; it is in the `README.md` file of the repository.
-
-### 16.4 Reproducibility Test
-
-**Method.** To check that the README is sufficient, I cloned the repository into a new, empty folder on my laptop and followed the instructions step by step. A separate folder was necessary because my development folder already contained `.env`, `.venv` and `cms.db`, which could hide missing files or steps. No other student was available to repeat the test, so this is recorded as a limitation (section 16.7). After the problems were corrected, I repeated the test in a second new folder with the latest commit. Table 29 shows the results of both runs.
-
-*Table 29: Reproducibility test results (Windows 11, Python 3.14.7, Poetry 2.5.1, 1 December 2026)*
-
-| ID | Operation | Expected result | First run (commit 98ad717) | Retest (commit 364c07a) |
+| ID | Objective | Input | Expected result | Status |
 |---|---|---|---|---|
-| R01 | Clone repository | Repository downloaded | Pass | Pass |
-| R02 | Install dependencies (`poetry install`) | Installation completes | Pass: 29 packages installed from the lock file | Pass |
-| R03 | Configure (`copy .env.example .env`) | Settings file created | **Fail**: "The system cannot find the file specified"; the file in the repository was named `env.example` | Pass |
-| R04 | Start the server | System starts | Pass (after creating `.env` by hand) | Pass |
-| R05 | Main use case | Rejected and accepted assignments | Pass: tasks saved and shown | Pass (Figures 13 and 14) |
-| R06 | Run the tests (`poetry run pytest`) | 13 tests pass | **Fail**: `pytest.exe` "was blocked by your organization's Device Guard policy"; with `python -m pytest`: 13 passed | Pass: 13 passed |
+| U01–U05 | Restriction rules | Allowed day; non-working day; leave day; weekly limit; monthly budget | 1 allowed, 4 rejected with the reason | Pass |
+| T01 | FR-01 login | Wrong password | Rejected; no access | Pass |
+| T02 | FR-01 roles | Consultant opens the planner page and sends a task | Redirected; nothing saved | Pass |
+| T03 | NFR-02 | HR planner assigns a task to an IT consultant | Rejected; nothing saved | Pass |
+| T04 | FR-05 | Allowed day | Task saved | Pass |
+| T05 | FR-05, US-01 | Leave day | Rejected; nothing saved | Pass |
+| T06 | FR-04 | Same leave day twice | Second request rejected | Fail → Pass |
+| T07 | FR-06, US-03 | Consultant opens "My tasks" | Only own tasks shown | Pass |
+| T08 | FR-05 | Delete a task when the weekly limit is full | The day can be assigned again | Pass |
+| T09 | NFR-02 | HR planner deletes an IT task | Rejected; nothing deleted | Pass |
+| P01 | NFR-03 | 51 consultants, 1,050 tasks | Page loads in < 2 s | Pass (0.030 s) |
 
-![Figure 13](weekly-progress/week-07/01-clean-install-rejected.png)
+All 15 tests pass in the final version (`15 passed in 6.45s`). To check that the tests really detect errors, I removed the department check and, separately, the role check on purpose; T03 and T09, and T02, failed as expected.
 
-*Figure 13: Retest on a fresh clone. An assignment on a Thursday is rejected.*
+### 14.3 Failure and Correction
 
-![Figure 14](weekly-progress/week-07/02-clean-install-accepted.png)
+In the first run, T06 failed (`1 failed, 12 passed`): the same leave day was saved twice, because `add_leave_day` did not check for an existing leave day. I added this check; after the retest all tests passed. The failing test and the correction are in separate commits (4c1c712, d334df0).
 
-*Figure 14: Retest on a fresh clone. An assignment on a Wednesday is saved; the empty table before it shows that the installation started without data.*
+## 15. Installation and Reproducibility
 
-Figures 13 and 14 show the main use case on the fresh installation: the restriction check rejects a day on which the consultant does not work and saves an allowed day.
+### 15.1 Dependencies
 
-### 16.5 Problems, Diagnosis and Corrections
+In Week 7, the dependencies were moved from `requirements.txt` to Poetry (Python Poetry, n.d.). `pyproject.toml` lists the libraries, with the test tools in a separate development group, and `poetry.lock` fixes the exact versions. The README describes the installation step by step, including the configuration with `.env` and common problems.
 
-**Problem 1 — wrong file name (R03).** The copy command failed, and `dir /a` showed that the example settings file was called `env.example` instead of `.env.example`. The leading dot had been lost when the file was saved on Windows. On my development computer the problem was invisible, because `.env` had been created by hand; it could only be found from a fresh clone. I renamed the file with `git mv` (commit [eb3a4da](https://github.com/omerfaruksoylu/consultant-management-system/commit/eb3a4da)). In the retest, the copy command worked.
+### 15.2 Clean-Installation Test
 
-**Problem 2 — blocked test launcher (R06).** During installation, Poetry creates small launcher programs such as `.venv\Scripts\pytest.exe`. Windows application control (Smart App Control, reported as "Device Guard") blocked this new, unsigned program in the fresh folder, although the same command had worked in my development folder. Running the tool through the Python interpreter, `poetry run python -m pytest`, does not use the launcher, and all 13 tests passed. I changed all commands in the README to the `python -m` form and added the error to the table of common problems (commit [364c07a](https://github.com/omerfaruksoylu/consultant-management-system/commit/364c07a)). In the retest, the tests passed with the documented command.
+I cloned the repository into a new folder and followed only the README. Table 15 shows the first run and the retest after the corrections.
 
-**Observation — compiled SQLAlchemy files.** In Week 4, Windows blocked the compiled `.pyd` files of SQLAlchemy 2.1.8 (section 13.4). With SQLAlchemy 2.1.9, installed by Poetry in Week 7, the compiled file was loaded without being blocked; I checked this by printing the file that Python loaded (`...\sqlalchemy\sql\_util_cy.cp314-win_amd64.pyd`). The workaround remains in the README as a possible problem on other computers.
+*Table 15: Reproducibility test (Windows 11, 1 December 2026)*
 
-### 16.6 Development Process — Stage 5
+| ID | Step | First run (98ad717) | Retest (364c07a) |
+|---|---|---|---|
+| R01 | Clone | Pass | Pass |
+| R02 | `poetry install` | Pass | Pass |
+| R03 | Copy `.env.example` to `.env` | Fail: file was named `env.example` | Pass |
+| R04 | Start the server | Pass | Pass |
+| R05 | Main use case | Pass | Pass (Figure 6) |
+| R06 | Run the tests | Fail: `pytest.exe` blocked by Device Guard | Pass: 13 passed |
 
-*Table 30: Development Stage 5 record (Integrated and reproducible system)*
+![Figure 6](weekly-progress/week-07/01-clean-install-rejected.png)
 
-| Field | Description |
-|---|---|
-| Date and objective | 1 December 2026. Make the integrated system installable and runnable by another developer using only the repository and the README. |
-| Integrated components | Browser, FastAPI application (login, roles, departments, restriction check, Jinja2 pages), SQLAlchemy and SQLite, configuration through `.env`, automated tests. |
-| Technical decision | Dependencies managed with Poetry: one `pyproject.toml` with separate application and development groups, and a lock file with exact versions. Commands documented as `poetry run python -m ...` so that they also work where Windows blocks launcher programs. The architecture did not change. |
-| Problem and solution | (1) `env.example` had the wrong name → renamed. (2) `pytest.exe` blocked by Windows → `python -m pytest` in the README. Both found only in a fresh clone. |
-| Evidence and test results | Table 29, Figures 13 and 14, terminal outputs of both runs. |
-| GitHub commit links | [98ad717](https://github.com/omerfaruksoylu/consultant-management-system/commit/98ad717) Poetry; [eb3a4da](https://github.com/omerfaruksoylu/consultant-management-system/commit/eb3a4da) file name fix; [364c07a](https://github.com/omerfaruksoylu/consultant-management-system/commit/364c07a) installation guide |
-| Limitations and next step | No peer test; tested only on Windows 11. Next: complete the report and the README for the final review (Week 8). |
+*Figure 6: Fresh installation: an assignment on a Thursday is rejected.*
 
-### 16.7 Answers to the Week 7 Questions
+Both problems were invisible on my development computer. The file was renamed (eb3a4da), and the README now runs all tools with `python -m` (for example `poetry run python -m pytest`), which uses the signed Python interpreter instead of the blocked launcher (364c07a).
 
-**1. What does software reproducibility mean, and why is it important?** Software reproducibility means that another person can follow the same steps on another computer, or even another operating system, and get the same result. It is important because a project that only works on the developer's own computer cannot be used, tested or continued by anyone else.
+## 16. Development Process
 
-**2. What dependencies are necessary to run your project?** The project needs Python, Poetry and Git. I manage all libraries with Poetry, and `poetry.lock` keeps their exact versions. A `.env` file is also required.
+Table 16 summarises the five development stages.
 
-**3. How do the main components of your system communicate?** The browser sends a form to FastAPI over HTTP. FastAPI checks the user's login, role and department, then runs the restriction check. It reads and saves data in SQLite through SQLAlchemy. Finally, Jinja2 builds the HTML page that is sent back to the browser.
+*Table 16: Development stage records*
 
-**4. What steps must another developer follow to install your project?** Install Python, Poetry and Git; clone the repository and go to the `backend` folder; run `poetry install`; copy `.env.example` to `.env` and fill in the two values; start the server with `poetry run python -m uvicorn app.main:app` and log in; run the tests with `poetry run python -m pytest`.
+| Stage | Date | Objective and result | Problem and solution | Commits |
+|---|---|---|---|---|
+| 1 | 16 Nov 2026 | First prototype: task assignment with the restriction check (FR-05) | `.pyd` files blocked → deleted; empty titles accepted → server-side check | 1c9b5ac, a556657, a044845, 86b5699 |
+| 2 | 16 Nov 2026 | Forms for consultants and leave days (FR-03, FR-04) | Browser check hid the server rule in testing → test repeated with all fields filled | a1b51e4 |
+| 3 | 16–17 Nov 2026 | Login, roles, departments, consultant view (FR-01, FR-02, FR-06, NFR-01, NFR-02) | Random password and key → `.env`; old database without new columns → recreated | 0afa240 |
+| 4 | 1 Dec 2026 | Automated tests | Duplicate leave days (T06) → corrected and retested | 4c1c712, d334df0 |
+| 5 | 1 Dec 2026 | Reproducible installation with Poetry | Wrong file name, blocked `pytest.exe` → corrected and retested | 98ad717, eb3a4da, 364c07a |
 
-**5. What integration or installation problems did you encounter?** I had two problems on Windows. First, Windows blocked the compiled `.pyd` files of SQLAlchemy, so I deleted them and SQLAlchemy used its normal Python files instead. Second, Windows Device Guard blocked `pytest.exe` in a fresh installation, so I changed the commands to `python -m pytest`.
+In Week 8, task deletion and the display of consultant and weekday names were added (2876868).
 
-**6. How did you verify that the integrated system works correctly?** I ran the 13 automated tests and they all passed. I also tested the main use case by hand. Finally, I installed the project again from a fresh clone and repeated the tests.
+## 17. Results and Conclusion
 
-**7. What would happen if someone downloaded your repository today?** If they follow the README, they can install and run the project, log in and run the tests. They only need Python and Poetry, and they must create their own `.env` file, because it is not in the repository for security reasons. The system starts with demo data, not real company data.
+### 17.1 Final Requirement Status
 
-**8. What improvements are still necessary before the final demonstration?** Tasks cannot be deleted or edited yet. The consultant sees a list of tasks instead of a calendar. Adding departments and password storage still need their own tests.
+*Table 17: Final requirement status*
 
-### 16.8 Limitations
+| Requirement | Implementation | Evidence | Status |
+|---|---|---|---|
+| FR-01 Login and roles | `main.py`: `login`, `get_user` | T01, T02 | Pass |
+| FR-02 Departments | `main.py`: `add_department` | Figure 5 (manual) | Pass |
+| FR-03 Add consultant | `main.py`: `add_consultant` | Manual check (Week 5) | Pass |
+| FR-04 Add leave days | `main.py`: `add_leave_day` | T06 | Pass |
+| FR-05 Restriction check | `constraints.py`, `main.py` | U01–U05, T04, T05, T08; Figures 2, 3 | Pass |
+| FR-06 Consultant view | `main.py`: `my_tasks` | T07, Figure 4 | Partial: list, not calendar |
+| NFR-01 Password hashes | `security.py` | Used by every login; no separate test | Pass (not tested separately) |
+| NFR-02 Department isolation | `find_consultant` | T03, T09 | Pass |
+| NFR-03 Performance | Planner page | P01: 0.030 s | Pass |
 
-- The reproducibility test was done by me, not by another student, and only on Windows 11.
-- The installation requires Poetry, which is one more tool to install than plain pip.
+### 17.2 Limitations
+
+- No user management: only the four demo users can log in, and the admin cannot create planner or consultant accounts.
+- Consultants see a list of tasks, not a calendar.
+- Tasks can be deleted but not edited; consultants and leave days cannot be edited or deleted.
+- The installation was tested by myself on Windows only, not by another developer.
+- The system runs locally with SQLite and was not deployed to a server.
+
+### 17.3 Conclusion
+
+The objective was a web application that checks a consultant's working days, leave days, weekly limit and monthly budget automatically, so that planners no longer have to remember these restrictions. The delivered system does this for three roles and keeps the data of departments separate. The strongest result is that the restriction check and the department isolation are both covered by automated tests that check the page and the database, and the tests fail when these checks are removed. The main limitation is the missing user management.
+
+### 17.4 Future Work
+
+1. User management: create accounts, link consultants to logins, change passwords.
+2. Calendar view for consultants and planners (FR-06).
+3. Editing of tasks, consultants and leave days.
+4. Deployment with PostgreSQL and Docker.
+5. An AI assistant (second term) that manages tasks by chat and uses the same restriction check.
 
 ## References
 

@@ -1,60 +1,52 @@
 # Consultant Management System
 
-Constraint-Aware Scheduling for Departments Working with Consulting Firms
+**Constraint-aware scheduling for departments working with consulting firms**
 
-## Project Description
+Graduation project, Software Engineering, Altınbaş University (2026–2027) · Ömer Faruk Soylu
 
-Many companies work with consulting firms. Working with a consulting firm is often cheaper, and the company does not have to manage salary payments or insurance for each person. Companies can also choose the best firm and end the collaboration whenever they want. However, planning between companies and consultants is still done through meetings and manually prepared schedules. The problem is that there are many restrictions. For example, one consultant does not work on Mondays and Thursdays, and the same consultant is not available on Friday of the following week. The person who prepares the schedule has to keep all of this information in mind. My goal is to add these restrictions to a system and make this planning much easier. In this way, mistakes will be reduced, and the process will be quicker and easier.
+## Project Overview
 
-## Objective
+A web application in which a planner assigns tasks to external consultants and the system automatically rejects any assignment that breaks one of the consultant's restrictions, showing the reason. Admins, planners and consultants each see only the pages of their role, and each department sees only its own data.
 
-I want to develop an internal web application. The person who prepares the schedule will manage all of these restrictions in one place. People from the consulting firm will be able to see their tasks on a calendar and follow their work easily.
+## Problem
 
-## Target Users
+Many departments (IT, accounting, human resources and others) work with consultants from consulting firms. Each consultant has restrictions: the weekdays they work, leave days, a maximum number of days per week and a monthly budget in days. Planning is usually done in meetings and with manually prepared schedules, so the planner has to remember all of these restrictions. This leads to mistakes and misunderstandings between the company and the consulting firm.
 
-- **Admin:** manages the system and creates departments
-- **Planner:** manages consultants, restrictions and task assignments in one department
-- **Consultant:** views their own tasks on a read-only calendar
+## Objectives
 
-## Planned Features
+- Check the four restriction types automatically when a task is assigned, and explain every rejection.
+- Give each role only the functions it needs: the admin manages departments, the planner manages consultants and tasks, the consultant sees his or her own tasks.
+- Keep the data of different departments separate and store passwords securely.
 
-- Login with three roles: admin, planner and consultant
-- Department management
-- Consultant management with four restriction types:
-  - working weekdays
-  - leave days
-  - weekly day limit
-  - monthly budget limit (in days)
-- Task assignment with an automatic restriction check
-- Read-only task view for consultants
+## Main Features
 
-## Scope
-
-**Included in the first version:** login and roles, departments, consultants and restrictions, task assignment with restriction check, consultant calendar.
-
-**Not included in the first version:** automatic e-mail invitations, AI agent, mobile application, Excel import.
-
-## Planned Technologies
-
-- **Backend:** Python, FastAPI, SQLAlchemy
-- **Database:** SQLite
-- **Frontend:** Server-rendered HTML pages with Jinja2 templates
-- **Testing:** pytest
-- **Deployment:** Docker (if time allows)
-
-## Requirements
-
-Functional and non-functional requirements are listed in the Graduation Project Report: [docs/report-draft.md](docs/report-draft.md) (sections 7 and 8).
+- Login with three roles: admin, planner and consultant (passwords stored as salted PBKDF2-SHA256 hashes)
+- Departments: the admin adds departments; a planner sees and changes only his or her department's data
+- Consultants with working weekdays, a weekly day limit and a monthly budget; leave days
+- Task assignment with an automatic check of the four restriction types; a rejected task is not saved and the reason is shown
+- Deleting a task frees the day for a new assignment
+- Read-only list of own tasks for consultants
+- 15 automated tests (unit, system over HTTP and performance)
 
 ## Architecture
 
-The user works in a web browser. The browser sends requests to a FastAPI application on the server. FastAPI checks the login and department, runs the restriction check, reads and writes data in a SQLite database, and returns HTML pages created with Jinja2 templates.
+![Architecture](docs/design/architecture.png)
 
-![System architecture](docs/design/architecture.png)
+The browser sends HTML forms to the FastAPI application over HTTP. FastAPI checks the login (signed session cookie), the user's role and department, and then calls the restriction check module (`constraints.py`), which contains only the rules and no web or database code. Data is read and saved in SQLite through SQLAlchemy, and Jinja2 builds the HTML page that is returned to the browser.
 
-Details: Graduation Project Report, section 12.
+## Technology Stack
 
-## Installation and Running
+| Technology | Used for | Why |
+|---|---|---|
+| Python 3.14 | Whole project | One language for rules, web and tests |
+| FastAPI + Uvicorn | Web application and server | Simple request handling, form validation, built-in test client |
+| Jinja2 | Server-rendered HTML pages | No separate frontend project for a one-person, nine-week project (React was considered and not chosen) |
+| SQLAlchemy + SQLite | Database | No database server to install; one file is enough for one department |
+| itsdangerous, python-dotenv | Signed login cookie; settings from `.env` | Secrets stay out of the code and out of Git |
+| pytest + httpx2 | Automated tests | Unit, system and performance tests in one tool |
+| Poetry | Dependencies | Exact versions in `poetry.lock`; test tools in a separate group |
+
+## Installation
 
 ### Prerequisites
 
@@ -66,7 +58,7 @@ Details: Graduation Project Report, section 12.
 
 Poetry is installed once per computer; see https://python-poetry.org/docs/#installation. All other dependencies are listed in `backend/pyproject.toml`, and their exact versions are fixed in `backend/poetry.lock`.
 
-### 1. Download and install
+### Download and install
 
 ```
 git clone https://github.com/omerfaruksoylu/consultant-management-system.git
@@ -76,7 +68,8 @@ poetry install
 
 `poetry install` creates a virtual environment in `backend/.venv` (set in `poetry.toml`) and installs the exact versions from `poetry.lock`, including the test tools (pytest, httpx2). To install only what the application needs, without the test tools, use `poetry install --without dev`.
 
-### 2. Configure
+## Configuration
+
 
 Copy the example settings file and edit the copy:
 
@@ -94,7 +87,9 @@ Open `backend/.env` in an editor and replace both `change-me` values:
 
 The `.env` file is ignored by Git and must never be uploaded.
 
-### 3. Run
+## Running the Project
+
+From the `backend` folder:
 
 ```
 poetry run python -m uvicorn app.main:app --reload
@@ -110,6 +105,37 @@ INFO:     Application startup complete.
 
 Open http://127.0.0.1:8000 in a browser and log in. On the first start, the database file `backend/cms.db` is created with invented demo data: departments IT and HR, two consultants and four users. All demo users use the password `CMS_DEMO_PASSWORD` from `.env`.
 
+See [Usage](#usage) for the demo users and an example workflow.
+
+## Running Tests
+
+From the `backend` folder:
+
+```
+poetry run python -m pytest -v
+```
+
+Expected result: `15 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
+
+```
+poetry run python -m pytest -s tests/test_performance.py
+```
+
+## Troubleshooting
+
+| Problem | Cause and solution |
+|---|---|
+| `RuntimeError: Missing settings: copy .env.example to .env and fill in the values.` | The `.env` file is missing or a value is empty. See [Configuration](#configuration). |
+| `...\.venv\Scripts\pytest.exe' was blocked by your organization's Device Guard policy` (Windows) | Windows application control blocks the small `.exe` launchers that are created in `.venv\Scripts` during installation. This happened during the clean-installation test. Run the tools through Python, as in the commands above: `poetry run python -m pytest` and `poetry run python -m uvicorn ...`, not `poetry run pytest`. |
+| `poetry` is not recognized | Poetry is not installed or not on the PATH. Install it as described in the Poetry documentation, then open a new terminal. |
+| `ImportError: DLL load failed while importing _util_cy` (Windows) | Windows Smart App Control blocked SQLAlchemy's compiled files. This happened with SQLAlchemy 2.1.8 during development, but not with 2.1.9. Delete the compiled files; SQLAlchemy then uses its pure Python versions: `Get-ChildItem .venv\Lib\site-packages\sqlalchemy -Recurse -Filter *.pyd \| Remove-Item` |
+| `no such column` error after updating the code | The database was created by an older version of the code. Stop the server and delete `cms.db`; it is created again with the demo data. |
+| Port 8000 is already in use | Another server is still running. Stop it with Ctrl+C, or start on another port: `poetry run python -m uvicorn app.main:app --port 8001` |
+
+## Usage
+
+All demo users use the password `CMS_DEMO_PASSWORD` from `.env`. The demo data is invented.
+
 | Username | Role | Can do |
 |---|---|---|
 | `admin` | Admin | Add departments |
@@ -119,45 +145,32 @@ Open http://127.0.0.1:8000 in a browser and log in. On the first start, the data
 
 Example: log in as `planner_it`, select Ayse Demo, enter 2026-11-18 and a title, and click Assign. The page shows "Rejected: Consultant is on leave on 2026-11-18." Enter 2026-11-16 instead: the task is saved and appears in the table.
 
-To start again with fresh demo data, stop the server and delete `cms.db`.
+A task can be removed with its Delete button; the day can then be assigned again. To start again with fresh demo data, stop the server and delete `cms.db`.
 
-### 4. Run the tests
+## Screenshots
 
-```
-poetry run python -m pytest -v
-```
-
-Expected result: `13 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
-
-```
-poetry run python -m pytest -s tests/test_performance.py
-```
-
-### Common installation problems
-
-| Problem | Cause and solution |
+| Planner page | Rejected assignment |
 |---|---|
-| `RuntimeError: Missing settings: copy .env.example to .env and fill in the values.` | The `.env` file is missing or a value is empty. Do step 2. |
-| `...\.venv\Scripts\pytest.exe' was blocked by your organization's Device Guard policy` (Windows) | Windows application control blocks the small `.exe` launchers that are created in `.venv\Scripts` during installation. This happened during the clean-installation test. Run the tools through Python, as in the commands above: `poetry run python -m pytest` and `poetry run python -m uvicorn ...`, not `poetry run pytest`. |
-| `poetry` is not recognized | Poetry is not installed or not on the PATH. Install it as described in the Poetry documentation, then open a new terminal. |
-| `ImportError: DLL load failed while importing _util_cy` (Windows) | Windows Smart App Control blocked SQLAlchemy's compiled files. This happened with SQLAlchemy 2.1.8 during development, but not with 2.1.9. Delete the compiled files; SQLAlchemy then uses its pure Python versions: `Get-ChildItem .venv\Lib\site-packages\sqlalchemy -Recurse -Filter *.pyd \| Remove-Item` |
-| `no such column` error after updating the code | The database was created by an older version of the code. Stop the server and delete `cms.db`; it is created again with the demo data. |
-| Port 8000 is already in use | Another server is still running. Stop it with Ctrl+C, or start on another port: `poetry run python -m uvicorn app.main:app --port 8001` |
+| ![Planner page](docs/weekly-progress/week-08/01-planner-final.png) | ![Rejected assignment](docs/weekly-progress/week-07/01-clean-install-rejected.png) |
+
+| Consultant view | Admin: departments |
+|---|---|
+| ![Consultant view](docs/weekly-progress/week-08/02-consultant-my-tasks.png) | ![Departments](docs/weekly-progress/week-08/03-admin-departments.png) |
 
 ## Repository Structure
 
 ```
 consultant-management-system/
-├── README.md                     # Project overview (this file)
+├── README.md
 ├── .gitignore
 ├── backend/
 │   ├── pyproject.toml            # Dependencies (Poetry); test tools in the "dev" group
 │   ├── poetry.lock               # Exact versions of all packages
-│   ├── poetry.toml               # Poetry setting: virtual environment in backend/.venv
+│   ├── poetry.toml               # Virtual environment in backend/.venv
 │   ├── pytest.ini                # Test settings
 │   ├── .env.example              # Required settings (copy to .env)
 │   ├── app/
-│   │   ├── main.py               # Pages, form handling, login, role and department checks
+│   │   ├── main.py               # Pages, forms, login, role and department checks
 │   │   ├── constraints.py        # Restriction check (four restriction types)
 │   │   ├── database.py           # SQLite connection and tables
 │   │   ├── security.py           # Password hashing
@@ -165,84 +178,42 @@ consultant-management-system/
 │   └── tests/
 │       ├── conftest.py           # Test settings and a fresh test database for every test
 │       ├── test_constraints.py   # Unit tests: restriction check
-│       ├── test_web.py           # System tests over HTTP: login, roles, departments, tasks
+│       ├── test_web.py           # System tests over HTTP
 │       └── test_performance.py   # Performance test (NFR-03)
 └── docs/
-    ├── report-draft.md           # Graduation Project Report (updated every week)
-    ├── project-description.md    # Week 1: project description
-    ├── references.md             # Week 1: academic and technical references
-    ├── design/
-    │   ├── architecture.png      # Week 3: system architecture diagram
-    │   └── architecture.drawio   # Week 3: editable diagram source (draw.io)
-    └── weekly-progress/
-        ├── week03.md             # Week 3: progress log
-        ├── week04.md             # Week 4: progress log
-        ├── week05.md             # Week 5: progress log
-        ├── week06.md             # Week 6: testing report sheet
-        ├── week07.md             # Week 7: progress log and reproducibility test
-        ├── week-04/              # Week 4: screenshots
-        ├── week-05/              # Week 5: screenshots
-        └── week-07/              # Week 7: clean-installation screenshots
+    ├── report-draft.md           # Graduation Project Report
+    ├── project-description.md    # Week 1 project description
+    ├── references.md             # Week 1 references
+    ├── design/                   # Architecture diagram (PNG and draw.io source)
+    └── weekly-progress/          # Weekly logs (week03–week08) and screenshots
 ```
 
-## Current Status
+## Known Limitations
 
-Week 7 - Reproducibility, installation and integration.
+- No user management: there is no page to create users or change passwords, so only the four demo users can log in.
+- Consultants see a list of their tasks, not a calendar.
+- Tasks can be deleted but not edited; consultants and leave days can be neither edited nor deleted.
+- Adding departments and the stored password values have no separate automated tests.
+- Runs on one computer with SQLite; not deployed to a server.
 
-**Working now:**
-- Login with three roles: admin, planner, consultant (passwords stored as salted hashes)
-- Departments: the admin adds departments; each planner sees and changes only his or her department's data
-- Adding consultants (working days, weekly limit, monthly budget) and leave days
-- Task assignment with an automatic check of the four restriction types; a rejected task is not saved and the reason is shown
-- Consultants see their own tasks (read-only)
-- 13 automated tests (unit, system over HTTP, performance); all pass
+## Future Improvements
 
-**Known limitations:**
-- All demo users share one password; there is no page to create users or change passwords
-- Tables show consultant ids and working-day numbers instead of names
-- The consultant's tasks are shown as a list, not as a calendar
-- Adding departments and password storage have no separate automated tests
+1. User management: create planners and consultant accounts, change passwords
+2. Calendar view for consultants and planners
+3. Editing tasks, consultants and leave days; a "completed" status for tasks
+4. Deployment with PostgreSQL and Docker
+5. An AI assistant that manages restrictions and tasks by chat, using the same restriction check
 
-### Week 1 - Project definition and research
-- [x] Project idea, problem and objective defined
-- [x] Initial README created
-- [x] Academic and technical references reviewed
-- [x] Initial report sections drafted
+## Author
 
-### Week 2 - Requirements analysis and planning
-- [x] Functional and non-functional requirements
-- [x] Scope, constraints, assumptions and user stories
-- [x] Development plan and GitHub Issues
+Ömer Faruk Soylu — design, implementation, testing and documentation.
+Supervisor: Dr. F. Kuzey Edes Huyal.
 
-### Week 3 - Architecture and technical design
-- [x] Architecture diagram, components and system boundaries
-- [x] End-to-end data flow and database design
-- [x] Technology decisions (SQLite, server-rendered templates)
-- [x] Report updated with system design and references
+## References
 
-### Week 4 - First working prototype
-- [x] Development environment and project structure
-- [x] SQLite database with consultants, leave days and tasks
-- [x] Task assignment page with restriction check (FR-05)
-- [x] Normal, boundary and invalid inputs verified; one defect found and fixed
-- [x] Report chapter 13 (Implementation, Stage 1)
-
-### Week 5 - Core implementation
-- [x] Stage 2: forms to add consultants and leave days (FR-03, FR-04)
-- [x] Stage 3: login with roles, departments, consultant view (FR-01, FR-02, FR-06, NFR-01, NFR-02)
-- [x] Settings and secrets moved to `.env`; common page layout (`base.html`)
-- [x] Report chapter 14 (Implementation, Architecture, Technology Stack, Stages 2 and 3)
-
-### Week 6 - Testing and validation
-- [x] Testing strategy: unit, system (HTTP) and performance tests, separate test database
-- [x] One defect found (duplicate leave day), corrected and retested
-- [x] Report chapter 15 (Testing Methodology, Results, Validation, Stage 4)
-
-### Week 7 - Reproducibility, installation and integration
-- [x] Dependencies managed with Poetry (`pyproject.toml`, `poetry.lock`)
-- [x] Installation guide with common problems
-- [x] Clean-installation test from a fresh clone; two problems found, corrected and retested
-- [x] Report chapter 16 (Installation, Reproducibility test, Stage 5)
-
-### Next
-- [ ] Week 8 - Report completion and final README
+- Graduation Project Report: [docs/report-draft.md](docs/report-draft.md)
+- FastAPI documentation: https://fastapi.tiangolo.com/
+- SQLAlchemy documentation: https://docs.sqlalchemy.org/
+- pytest documentation: https://docs.pytest.org/
+- Poetry documentation: https://python-poetry.org/docs/
+- Van den Bergh, J. et al. (2013). Personnel scheduling: A literature review. *European Journal of Operational Research, 226*(3), 367–385. https://doi.org/10.1016/j.ejor.2012.11.029
