@@ -16,15 +16,18 @@
   <table>
     <tr><th>Name</th><th>Working days</th><th>Weekly limit</th><th>Monthly budget</th></tr>
     {% for c in consultants %}
-      <tr><td>{{ c.name }}</td><td>{{ c.working_weekdays }}</td><td>{{ c.weekly_limit }}</td><td>{{ c.monthly_budget_days }}</td></tr>
+      <tr><td>{{ c.name }}</td><td>{{ c.working_weekdays | weekdays }}</td><td>{{ c.weekly_limit }}</td><td>{{ c.monthly_budget_days }}</td></tr>
     {% endfor %}
   </table>
 
   <h2>Assigned tasks</h2>
   <table>
-    <tr><th>Day</th><th>Consultant</th><th>Title</th></tr>
+    <tr><th>Day</th><th>Consultant</th><th>Title</th><th></th></tr>
     {% for t in tasks %}
-      <tr><td>{{ t.day }}</td><td>{{ t.consultant_id }}</td><td>{{ t.title }}</td></tr>
+      <tr>
+        <td>{{ t.day }}</td><td>{{ names[t.consultant_id] }}</td><td>{{ t.title }}</td>
+        <td><form method="post" action="/tasks/{{ t.id }}/delete" style="margin: 0"><button type="submit">Delete</button></form></td>
+      </tr>
     {% endfor %}
   </table>
 {% endblock %}

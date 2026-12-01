@@ -20,6 +20,8 @@ if not os.environ.get("CMS_SECRET_KEY") or not os.environ.get("CMS_DEMO_PASSWORD
 app = FastAPI(title="Consultant Management System")
 app.add_middleware(SessionMiddleware, secret_key=os.environ["CMS_SECRET_KEY"])   # signs the login cookie
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+templates.env.filters["weekdays"] = lambda text: ", ".join(WEEKDAYS[int(d)] for d in text.split(","))   # "0,3" -> "Mon, Thu"
 
 
 def add_demo_data():
@@ -147,10 +149,11 @@ def check(db, consultant: Consultant, day: date) -> constraints.CheckResult:
 
 
 def show_tasks(request: Request, db, user, message=None, ok=True):
+    consultants = department_consultants(db, user)
     tasks = db.scalars(select(Task).join(Consultant).where(Consultant.department_id == user.department_id)
                        .order_by(Task.day)).all()
-    return render(request, "index.html", user, message=message, ok=ok,
-                  consultants=department_consultants(db, user), tasks=tasks)
+    return render(request, "index.html", user, message=message, ok=ok, consultants=consultants, tasks=tasks,
+                  names={c.id: c.name for c in consultants})
 
 
 @app.get("/")
@@ -181,12 +184,27 @@ def assign_task(request: Request, consultant_id: int = Form(), day: date = Form(
         return show_tasks(request, db, user, f"Rejected: {result.reason}.", ok=False)
 
 
+@app.post("/tasks/{task_id}/delete")
+def delete_task(request: Request, task_id: int):
+    with SessionLocal() as db:
+        user = get_user(request, db, "planner")
+        if not user:
+            return go_home(request, db)
+        task = db.get(Task, task_id)
+        if not task or not find_consultant(db, user, task.consultant_id):
+            return show_tasks(request, db, user, "Rejected: Task not found in your department.", ok=False)
+        day = task.day
+        db.delete(task)
+        db.commit()
+        return show_tasks(request, db, user, f"Task on {day} deleted.")
+
+
 def show_consultants(request: Request, db, user, message=None, ok=True):
     consultants = department_consultants(db, user)
     leave_days = db.scalars(select(LeaveDay).join(Consultant).where(Consultant.department_id == user.department_id)
                             .order_by(LeaveDay.day)).all()
     return render(request, "consultants.html", user, message=message, ok=ok,
-                  consultants=consultants, leave_days=leave_days)
+                  consultants=consultants, leave_days=leave_days, names={c.id: c.name for c in consultants})
 
 
 @app.get("/consultants")

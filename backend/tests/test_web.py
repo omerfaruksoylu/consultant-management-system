@@ -70,3 +70,25 @@ def test_T07_consultant_sees_only_own_tasks(client):                   # FR-06, 
     page = client.get("/my-tasks").text
     assert "Ayse task" in page
     assert "Mehmet task" not in page
+
+
+def test_T08_deleted_task_frees_the_day(client):                       # FR-05: correcting a mistake
+    login(client, "planner_it")
+    assign(client, 1, "2026-11-16")
+    assign(client, 1, "2026-11-17")                                     # weekly limit (2) reached
+    with SessionLocal() as db:
+        task_id = db.scalars(select(Task.id)).first()
+    assert "deleted" in client.post(f"/tasks/{task_id}/delete").text
+    assert count(Task) == 1
+    assert "Task assigned" in assign(client, 1, "2026-11-16").text     # the day can be used again
+
+
+def test_T09_planner_cannot_delete_other_department_task(client):      # NFR-02
+    login(client, "planner_it")
+    assign(client, 1, "2026-11-16")
+    client.get("/logout")
+    login(client, "planner_hr")
+    with SessionLocal() as db:
+        task_id = db.scalars(select(Task.id)).first()
+    assert "Task not found in your department." in client.post(f"/tasks/{task_id}/delete").text
+    assert count(Task) == 1

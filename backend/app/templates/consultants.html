@@ -28,7 +28,7 @@
   <table>
     <tr><th>Name</th><th>Working days</th><th>Weekly limit</th><th>Monthly budget</th></tr>
     {% for c in consultants %}
-      <tr><td>{{ c.name }}</td><td>{{ c.working_weekdays }}</td><td>{{ c.weekly_limit }}</td><td>{{ c.monthly_budget_days }}</td></tr>
+      <tr><td>{{ c.name }}</td><td>{{ c.working_weekdays | weekdays }}</td><td>{{ c.weekly_limit }}</td><td>{{ c.monthly_budget_days }}</td></tr>
     {% endfor %}
   </table>
 
@@ -36,7 +36,7 @@
   <table>
     <tr><th>Day</th><th>Consultant</th></tr>
     {% for l in leave_days %}
-      <tr><td>{{ l.day }}</td><td>{{ l.consultant_id }}</td></tr>
+      <tr><td>{{ l.day }}</td><td>{{ names[l.consultant_id] }}</td></tr>
     {% endfor %}
   </table>
 {% endblock %}
