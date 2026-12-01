@@ -226,6 +226,8 @@ def add_leave_day(request: Request, consultant_id: int = Form(), day: date = For
             return go_home(request, db)
         if not find_consultant(db, user, consultant_id):
             return show_consultants(request, db, user, "Rejected: Consultant not found in your department.", ok=False)
+        if db.scalars(select(LeaveDay).where(LeaveDay.consultant_id == consultant_id, LeaveDay.day == day)).first():
+            return show_consultants(request, db, user, f"Rejected: {day} is already a leave day.", ok=False)
         db.add(LeaveDay(consultant_id=consultant_id, day=day))
         db.commit()
         return show_consultants(request, db, user, f"Leave day {day} added.")
