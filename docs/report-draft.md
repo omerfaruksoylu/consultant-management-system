@@ -425,6 +425,307 @@ The prototype has the following known limitations:
 | NFR-02 Department isolation | Not implemented | Implement with departments |
 | NFR-03 Performance | Not evaluated | Week 6 |
 
+## 14. Core Implementation (Week 5)
+
+### 14.1 Review of the Week 4 Prototype and Plan
+
+At the end of Week 4, only FR-05 (the restriction check) worked. Table 16 showed that the most important missing parts for the main user scenario were the forms for entering consultants and leave days (FR-03, FR-04), and the login with roles and departments (FR-01, FR-02, NFR-01, NFR-02). Without them, the planner could not enter real data and every user could see and change everything. Based on this, I planned Week 5 in this order: first data entry (Stage 2), then login, roles and department separation (Stage 3), and finally code-quality improvements. Table 17 shows the status of the requirements at the end of Week 5.
+
+*Table 17: Requirement status at the end of Week 5*
+
+| ID | Week 4 status | Week 5 result |
+|---|---|---|
+| FR-01 Login and roles | Not implemented | Implemented (Stage 3): admin, planner, consultant |
+| FR-02 Departments | Not implemented | Implemented (Stage 3): the admin adds departments; each planner and consultant belongs to one |
+| FR-03 Add consultant | Demo data only | Implemented (Stage 2) |
+| FR-04 Add leave days | Demo data only | Implemented (Stage 2) |
+| FR-05 Restriction check | Implemented | Unchanged; now also works with data entered through the forms |
+| FR-06 Consultant view | Not implemented | Implemented (Stage 3): read-only list of the consultant's own tasks |
+| NFR-01 Password hashing | Not implemented | Implemented: salted PBKDF2-SHA256 hashes |
+| NFR-02 Department isolation | Not implemented | Implemented: a planner only sees and changes the data of his or her department |
+| NFR-03 Performance | Not evaluated | Planned for Week 6 |
+
+### 14.2 Implementation
+
+**Stage 2 — data entry.** A new page, `/consultants`, contains two forms. The first form adds a consultant with a name, working days (check boxes Monday–Friday), a weekly limit and a monthly budget. The second form adds a leave day for a selected consultant. Both forms are processed in `main.py` and saved in the existing SQLite tables. The important result is that data entered through the forms is used directly by the restriction check from Week 4. Figure 7 shows a new consultant, "Zeynep Demo", added through the form. After a leave day on 2026-11-26 was added for her, an assignment on that day was rejected (Figure 8).
+
+![Figure 7](weekly-progress/week-05/01-consultant-added.png)
+
+*Figure 7: Stage 2. A consultant added through the form appears in the table.*
+
+![Figure 8](weekly-progress/week-05/03-leave-day-blocks-task.png)
+
+*Figure 8: Stage 2. A leave day entered through the form blocks a task assignment.*
+
+**Stage 3 — login, roles and departments.** Stage 3 connects the parts of the system into the workflow described in the Week 3 architecture (Table 7): login → role and department check → restriction check → database → page. Two tables were added: `departments` and `users`. Each user has a role. A planner belongs to a department, and a consultant user is linked to a consultant record. After a successful login, the server stores the user's id in a signed cookie. On every request, the function `get_user` reads the cookie and checks the role. A user who opens a page of another role is sent to his or her own home page, and a visitor who is not logged in is sent to the login page. The planner's lists contain only the consultants of the planner's department, and the function `find_consultant` rejects a consultant from another department even if the request is sent without the form. The admin manages departments, and a consultant sees a read-only list of his or her own tasks. Figure 10 shows the planner of the IT department, who sees only the IT consultant.
+
+![Figure 9](weekly-progress/week-05/05-login-page.png)
+
+*Figure 9: Stage 3. The login page shown to a visitor who is not logged in*
+
+![Figure 10](weekly-progress/week-05/07-planner-it.png)
+
+*Figure 10: Stage 3. The IT planner sees only the consultants of the IT department.*
+
+**How Stage 3 differs from Stage 2.** Stage 2 added one new capability (entering data) to the existing page. Stage 3 changed how the whole system works: every page now depends on who the user is, and the same data is shown differently to the three roles and to different departments. It also completes all the Must requirements of the first version.
+
+Table 18 lists the files of the system at the end of Week 5.
+
+*Table 18: Source files at the end of Week 5*
+
+| File | Responsibility | Changed in |
+|---|---|---|
+| `app/constraints.py` | Restriction check (four restriction types) | Week 4, not changed |
+| `app/database.py` | SQLite connection and five tables: departments, users, consultants, leave_days, tasks | Week 4, Stage 3 |
+| `app/security.py` | Password hashing and verification | Stage 3 (new) |
+| `app/main.py` | Pages and form handling: login, departments, consultants and leave days, task assignment, own tasks; role and department checks | Week 4, Stages 2 and 3 |
+| `app/templates/base.html` | Common layout: menu, style, message box | Stage 3 (new) |
+| `app/templates/*.html` | One template per page: login, departments, consultants, index (task assignment), my_tasks | Stages 2 and 3 |
+| `.env.example` | List of required settings without real values | Stage 3 (new) |
+
+### 14.3 System Architecture
+
+The implemented system follows the architecture of Figure 1 (section 12.3), so the diagram did not need to be changed. Table 19 compares the planned and the implemented components.
+
+*Table 19: Planned and implemented architecture*
+
+| Component | Week 3 design | Current state |
+|---|---|---|
+| Web browser | Shows HTML pages and sends forms | Implemented as designed |
+| FastAPI application: login and department check | Planned | Implemented in Stage 3 (`get_user`, `find_consultant`) |
+| FastAPI application: restriction check | Planned | Implemented in Week 4 as a separate module (`constraints.py`) |
+| FastAPI application: Jinja2 templates | Planned | Implemented; in Stage 3 a common layout (`base.html`) was added |
+| SQLite database (SQLAlchemy) | Five tables (Table 8) | Implemented with the same five tables |
+| Password hashing | Library not decided | Implemented with the Python standard library (`hashlib`) instead of an external library; see section 14.4 |
+| Settings and secrets | Not part of the diagram | Added: `.env` file outside the repository; see section 14.5 |
+
+The only change in the data flow is that the login information is kept in a signed cookie in the browser between requests. This does not add a new component, because the cookie is created and checked inside the FastAPI application.
+
+### 14.4 Technology Stack
+
+Table 20 adds the technologies introduced in Week 5 to the environment in Table 12.
+
+*Table 20: Technologies added in Week 5*
+
+| Technology | Role | Reason for the choice |
+|---|---|---|
+| `hashlib.pbkdf2_hmac` (Python standard library) | Password hashing with a random salt per user | No extra package is needed. Packages such as bcrypt contain compiled files, and compiled SQLAlchemy files were already blocked by Windows on my computer (section 13.4). |
+| Starlette `SessionMiddleware` with itsdangerous 2.2.0 | Signed login cookie | Included in FastAPI's base framework; itsdangerous is pure Python. |
+| python-dotenv 1.2.4 | Reads settings from the `.env` file | Keeps the secret key and the demo password out of the source code and out of GitHub. |
+| Jinja2 template inheritance | Common page layout | Already part of Jinja2; removes repeated HTML. |
+
+### 14.5 Software Quality
+
+**Modularity and separation of concerns.** Each file has one responsibility (Table 18). The restriction rules (`constraints.py`) contain no web or database code, password handling is in `security.py`, and the database tables are in `database.py`. `main.py` connects them: it reads the form, checks the user, calls the rules and returns a page.
+
+**Improvement 1 — configuration and secrets.** The first Stage 3 version created a random demo password when the database was created and printed it once in the terminal, and it used a new random cookie key at every start. When testing it, I found this confusing: the password was easy to miss, and with `--reload` every code change logged the user out. I moved both values into a `.env` file that is read with python-dotenv. The `.env` file is excluded by `.gitignore`, and `.env.example` shows which settings are needed. If the settings are missing, the application stops with a clear message instead of starting with unsafe defaults:
+
+```
+RuntimeError: Missing settings: copy .env.example to .env and fill in the values.
+```
+
+**Improvement 2 — less repeated code.** Before Stage 3, every template contained its own copy of the style, the menu and the message box. With six pages and a menu that depends on the user's role, this would have meant changing the same lines in every file. I moved these parts into `base.html`; every page now only contains its own content (`{% extends "base.html" %}`).
+
+**Input validation and error handling.** Validation is done in two layers. The browser blocks empty required fields (`required`), and the server checks the rules that the browser cannot check or that can be bypassed. Table 21 lists the invalid inputs that I tried.
+
+*Table 21: Invalid inputs and error conditions*
+
+| Input | Result |
+|---|---|
+| New consultant without any working day | "Rejected: Select at least one working day." (Figure 11) |
+| New consultant with a name of spaces, or limits below 1 | "Rejected: Name cannot be empty." / "Rejected: Limits must be at least 1 day." |
+| Wrong password | "Wrong username or password." (Figure 12) |
+| Page opened without login | Redirect to the login page |
+| Consultant user opens a planner page | Redirect to "My tasks" |
+| Planner sends a consultant id of another department | "Rejected: Consultant not found in your department." (this also removes the HTTP 500 error from section 13.6) |
+| Missing `.env` settings | The application stops with the message shown above |
+
+![Figure 11](weekly-progress/week-05/04-no-working-day.png)
+
+*Figure 11: Server-side validation. A consultant without working days is rejected.*
+
+![Figure 12](weekly-progress/week-05/06-wrong-password.png)
+
+*Figure 12: A login with a wrong password is rejected.*
+
+### 14.6 Development Process — Stages 2 and 3
+
+*Table 22: Development Stage 2 record*
+
+| Field | Description |
+|---|---|
+| Date | 16 November 2026 |
+| Objective | Allow the planner to enter consultants and leave days instead of using demo data in the code. |
+| Requirement IDs | FR-03, FR-04 |
+| Implemented functionality | `/consultants` page with a form to add a consultant (name, working days, weekly limit, monthly budget) and a form to add a leave day; tables of consultants and leave days. |
+| Main files | `app/main.py` (`add_consultant`, `add_leave_day`), `app/templates/consultants.html` |
+| Engineering decision | Working days are stored in the same text format as before (for example "0,3"), so the Week 4 restriction check works with the new data without any change. |
+| Technical problem | When a required field was left empty, the browser stopped the form before it reached the server, so my first test of the "no working day" rule did not test the server code at all. |
+| Solution | I repeated the test with all required fields filled and no working day selected; the server then rejected the input with its own message (Figure 11). |
+| Evidence | Figures 7, 8 and 11 |
+| GitHub commit | [a1b51e4](https://github.com/omerfaruksoylu/consultant-management-system/commit/a1b51e4) |
+| Next step | Login, roles and departments (Stage 3) |
+
+*Table 23: Development Stage 3 record*
+
+| Field | Description |
+|---|---|
+| Date | 16–17 November 2026 |
+| Objective | Connect the components into the planned workflow: only logged-in users with the correct role can use a page, and each planner works only with his or her department. |
+| Requirement IDs | FR-01, FR-02, FR-06, NFR-01, NFR-02 |
+| Implemented functionality | Login and logout; three roles; departments page for the admin; department filter for planners; read-only "My tasks" page for consultants; salted password hashes. |
+| Main files | `app/security.py`, `app/database.py` (`Department`, `User`), `app/main.py` (`login`, `get_user`, `go_home`, `find_consultant`, `my_tasks`), `app/templates/base.html`, `login.html`, `departments.html`, `my_tasks.html` |
+| Engineering decision | Password hashing with the standard library instead of an external package, to avoid another compiled package being blocked by Windows (section 14.4). |
+| Technical problem | (1) The randomly generated demo password and cookie key were hard to use (section 14.5). (2) The existing `cms.db` did not have the new columns, because `create_all` only creates missing tables and does not change existing ones. |
+| Solution | (1) Settings moved to `.env`. (2) The development database was deleted and created again. A migration tool will be considered if the data must be kept in the future. |
+| Evidence | Figures 9, 10 and 12, Table 21 |
+| GitHub commit | [0afa240](https://github.com/omerfaruksoylu/consultant-management-system/commit/0afa240) |
+| Next step | Week 6: systematic testing of roles, department separation and the restriction check |
+
+### 14.7 Limitations and Week 6 Plan
+
+Known limitations at the end of Week 5:
+
+- The same leave day can be added twice for a consultant. It does not change the result of the restriction check, but it creates a duplicate row.
+- All demo users share one password from `.env`, and there is no page to create users or change passwords.
+- Tables show consultant ids and working-day numbers (for example "0,3") instead of names.
+- Only the restriction check has automated tests; the pages, roles and department separation were checked manually.
+
+In Week 6, I plan to test systematically: automated tests for login and roles, a test that a planner cannot see or change another department's data, boundary tests for the four restriction types, and a simple performance check for NFR-03.
+
+## 15. Testing and Validation (Week 6)
+
+### 15.1 Testing Methodology
+
+**Features and requirements to validate.** I tested the requirements implemented in Weeks 4 and 5. The tests focus on the behaviour that matters most for the users: who may do what (FR-01, NFR-02), whether the restriction check accepts and rejects the right assignments (FR-05, US-01), whether data entry works correctly (FR-04), and whether a consultant sees only his or her own tasks (FR-06, US-03). NFR-03 (performance) is checked with a measurement. FR-03 was already checked manually in Week 5 (Figures 7 and 11). FR-02 and NFR-01 are implemented but were not tested separately; this is recorded as a limitation in section 15.7.
+
+**Selected methods.** Table 24 shows the three methods used. Hardware, sensor and model tests do not apply to this project. Following the guidance that test quality and traceability matter more than the number of tests, I wrote one test per important behaviour and linked each test to a requirement.
+
+*Table 24: Testing methods*
+
+| Method | What is tested | Reason |
+|---|---|---|
+| Unit tests | `check_assignment` in `constraints.py` | The rules are the core of the system and have no web or database code, so they can be tested quickly and alone. These five tests exist since Week 4. |
+| System tests over HTTP | The whole application: login, role and department checks, forms, restriction check, database and the returned page | Most requirements describe what a user may or may not do. The tests send the same requests as a browser and check both the page and the database. |
+| Performance test | Loading time of the planner's page with a large department | NFR-03 sets a time limit that can only be checked by measuring it. |
+
+**Tools and environment.** All tests use pytest 9.2.0 on Windows with Python 3.14.7, on my development laptop. The system tests use FastAPI's `TestClient`, which sends HTTP requests directly to the application without starting the server. It needs the package httpx2, which was added to `requirements.txt`.
+
+**Test isolation.** The application always used the database file `cms.db`. Because each test deletes and recreates the tables, running the tests would have deleted the developer's data. I made the database location configurable with the setting `CMS_DATABASE_URL` (default: `cms.db`). The file `tests/conftest.py` sets it to a separate file, `cms_test.db`, and also gives the tests their own secret key and demo password, so the tests do not need the `.env` file. A pytest fixture creates the tables again with the same demo data before every test, so each test starts from the same known state and does not depend on the others.
+
+**Test-case design.** Each system test follows the same pattern: log in as a given user, send a form, check the message on the page, and check whether the database changed. Checking the database is important: a rejected request must not save anything, even if the message looks correct.
+
+### 15.2 Test Cases and Results
+
+Table 25 lists the test cases. "Actual result" is the result of the final run after the correction described in section 15.4.
+
+*Table 25: Test cases and results*
+
+| ID | Component / objective | Input | Expected result | Actual result | Status |
+|---|---|---|---|---|---|
+| U01–U05 | Restriction check (unit) | Allowed day; Friday; leave day; third day in a week (limit 2); fourth day in a month (budget 3) | One allowed; four rejections | As expected | PASS |
+| T01 | Login: reject invalid credentials (FR-01) | planner_it with a wrong password | "Wrong username or password."; no access afterwards | Message shown; the next request was redirected to /login | PASS |
+| T02 | Role check (FR-01) | User ayse (consultant) opens the planner page and sends a task form | Redirect to /my-tasks; no task saved | Redirect; 0 tasks in the database | PASS |
+| T03 | Department isolation (NFR-02) | planner_hr sends a task for Ayse (IT department) | Rejected; nothing saved | "Consultant not found in your department."; 0 tasks | PASS |
+| T04 | Allowed assignment (FR-05) | Ayse, Monday 2026-11-16 | Saved and confirmed | "Task assigned to Ayse Demo on 2026-11-16."; 1 task | PASS |
+| T05 | Leave day (FR-05, US-01) | Ayse, 2026-11-18 (her leave day) | Rejected with the reason; not saved | "Consultant is on leave on 2026-11-18"; 0 tasks | PASS |
+| T06 | Duplicate leave day (FR-04) | The same leave day (2026-11-23) twice | Second request rejected; only one new row | First run: accepted twice, two rows (FAIL). After correction: "Rejected: 2026-11-23 is already a leave day." | FAIL → PASS |
+| T07 | Consultant view (FR-06, US-03) | Tasks for Ayse and for Mehmet; Ayse opens "My tasks" | Only her own task is shown | "Ayse task" shown, "Mehmet task" not shown | PASS |
+| P01 | Performance (NFR-03) | 51 consultants in one department, 1,050 tasks in November | Planner page loads in under 2 s | 0.030 s | PASS |
+
+The final run on my computer (header lines shortened):
+
+```
+platform win32 -- Python 3.14.7, pytest-9.2.0, pluggy-1.7.0
+configfile: pytest.ini
+testpaths: tests
+collected 13 items
+
+tests/test_constraints.py::test_allowed PASSED
+tests/test_constraints.py::test_non_working_day PASSED
+tests/test_constraints.py::test_leave_day PASSED
+tests/test_constraints.py::test_weekly_limit PASSED
+tests/test_constraints.py::test_monthly_budget PASSED
+tests/test_performance.py::test_P01_department_page_with_50_consultants_loads_within_2_seconds PASSED
+tests/test_web.py::test_T01_wrong_password_is_rejected PASSED
+tests/test_web.py::test_T02_consultant_cannot_use_planner_pages PASSED
+tests/test_web.py::test_T03_planner_cannot_assign_to_other_department PASSED
+tests/test_web.py::test_T04_allowed_assignment_is_saved PASSED
+tests/test_web.py::test_T05_leave_day_is_rejected PASSED
+tests/test_web.py::test_T06_same_leave_day_cannot_be_added_twice PASSED
+tests/test_web.py::test_T07_consultant_sees_only_own_tasks PASSED
+
+13 passed in 4.36s
+```
+
+### 15.3 Validation
+
+Table 26 shows the evidence for each requirement. Seven of the nine requirements are supported by a passing test or by the manual checks of Week 5. FR-02 and NFR-01 work in every test, because all tests log in with hashed passwords and use the two demo departments, but no test checks them directly.
+
+*Table 26: Requirements and their evidence*
+
+| Requirement | Evidence | Result |
+|---|---|---|
+| FR-01 Login and roles | T01, T02 | Validated |
+| FR-02 Departments | Implemented (section 14.2); used by every test through the demo departments IT and HR | Not tested separately |
+| FR-03 Add consultant | Manual check, Week 5 (Figures 7, 11) | Validated manually |
+| FR-04 Add leave days | T06; Week 5 (Figure 8) | Validated after the correction in section 15.4 |
+| FR-05 Restriction check | U01–U05, T04, T05 | Validated |
+| FR-06 Consultant view | T07 | Validated; the view is a list, not a calendar (section 15.7) |
+| NFR-01 Password hashing | Implemented in `security.py` (section 14.4); every login in T01–T07 uses the hashed passwords | Not tested separately |
+| NFR-02 Department isolation | T03; Week 5 (Figure 10) | Validated |
+| NFR-03 Performance | P01 | Validated on the development laptop (0.030 s) |
+
+To check that the tests can really detect errors, I changed the code on purpose and ran the tests again. When the department check in `find_consultant` was removed, T03 failed. When the role check in `get_user` was removed, T02 failed. After the code was restored, all tests passed. This shows that the tests for NFR-02 and FR-01 would detect these errors if they were introduced by a later change.
+
+### 15.4 Failure, Diagnosis, Correction and Retest
+
+**Failure.** The first run of the new tests ended with "1 failed, 12 passed". T06 failed:
+
+```
+tests/test_web.py::test_T06_same_leave_day_cannot_be_added_twice FAILED
+>       assert "already a leave day" in page.text
+...   <p class="ok">Leave day 2026-11-23 added.</p>
+...   <tr><td>2026-11-23</td><td>1</td></tr>
+...   <tr><td>2026-11-23</td><td>1</td></tr>
+1 failed, 12 passed in 4.74s
+```
+
+**Diagnosis.** The output shows that the second request also returned the success message, and that the leave-day table contained 2026-11-23 twice. The function `add_leave_day` in `main.py` checked that the consultant belonged to the planner's department, but did not check whether the leave day already existed, and the database table has no rule against duplicates. This had been recorded as a known limitation in section 14.7; the test made it reproducible.
+
+**Correction.** Before saving, `add_leave_day` now searches for a leave day with the same consultant and date. If one exists, nothing is saved and the planner sees "Rejected: 2026-11-23 is already a leave day."
+
+**Retest.** I ran the complete test suite again: all 13 tests passed (section 15.2). The failing test was committed first ([4c1c712](https://github.com/omerfaruksoylu/consultant-management-system/commit/4c1c712)) and the correction separately ([d334df0](https://github.com/omerfaruksoylu/consultant-management-system/commit/d334df0)), so the history shows the failure and the fix.
+
+### 15.5 Experimental Results
+
+The performance test P01 adds 50 consultants to the IT department and gives each of them a task on every working day of November 2026 (1,050 tasks). It then logs in as the IT planner and measures the time to load the task page. NFR-03 requires less than 2 seconds. The measured time on my laptop was:
+
+```
+NFR-03: 1050 tasks of 51 consultants loaded in 0.030 s
+```
+
+This is far below the limit. The measurement includes reading the data from SQLite and building the page with the template, but not the time the browser needs to draw the page, because the test client does not draw pages.
+
+### 15.6 Development Process — Stage 4
+
+*Table 27: Development Stage 4 record (Testing and Correction)*
+
+| Field | Description |
+|---|---|
+| Date and objective | 1 December 2026. Validate the implemented requirements with repeatable automated tests and correct the failures found. |
+| Functionality and technical decision | 7 system tests over HTTP, 5 unit tests and 1 performance test. I chose system tests over HTTP because most requirements describe what a user may do; one HTTP request checks the login, role check, form handling, restriction check and database together. The tests use a separate database so that they are repeatable and never change the development data. |
+| Problem and solution | (1) T06 failed: the same leave day could be saved twice, because `add_leave_day` did not look for an existing leave day. I added the check and reran the suite: 13/13 passed. (2) The tests would have deleted the development database; the database location was made configurable. |
+| Evidence and GitHub commits | Test output in sections 15.2 and 15.4; tests [4c1c712](https://github.com/omerfaruksoylu/consultant-management-system/commit/4c1c712); correction [d334df0](https://github.com/omerfaruksoylu/consultant-management-system/commit/d334df0) |
+| Next step | Week 7: dependency management, installation guide and a clean-installation test. |
+
+### 15.7 Remaining Limitations
+
+- FR-06 asks for a calendar; the consultant sees a list of tasks sorted by date. It contains the same information, but it is not a calendar view.
+- FR-02 (adding departments) and NFR-01 (password storage) have no separate tests. FR-03 was checked only manually (Week 5).
+- The pages were tested through HTTP, not in a real browser. Browser behaviour such as the `required` form attribute was checked manually in Weeks 4 and 5.
+- An invalid date sent without the form (for example "2026-13-01") is rejected by FastAPI with a technical error response (HTTP 422) instead of a friendly message. With the browser's date field this input cannot be entered.
+
 ## References
 
 FastAPI. (n.d.-a). *FastAPI*. Retrieved November 13, 2026, from https://fastapi.tiangolo.com/

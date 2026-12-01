@@ -63,15 +63,36 @@ git clone https://github.com/omerfaruksoylu/consultant-management-system.git
 cd consultant-management-system/backend
 python -m venv venv
 venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env
+```
+
+Open `backend/.env` in an editor and set both values: `CMS_SECRET_KEY` (a long random text, for example the output of `python -c "import secrets; print(secrets.token_hex(32))"`) and `CMS_DEMO_PASSWORD`. The `.env` file is not uploaded to GitHub. Then start the server:
+
+```
 venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000 in a browser. The database file `backend/cms.db` and two demo consultants are created automatically on the first start. To start again with an empty task table, stop the server and delete `cms.db`.
+Open http://127.0.0.1:8000 in a browser. On the first start, the database file `backend/cms.db` is created with invented demo data: departments IT and HR, two consultants, and four users. All demo users use the password `CMS_DEMO_PASSWORD` from `.env`.
+
+| Username | Role | Can do |
+|---|---|---|
+| `admin` | Admin | Add departments |
+| `planner_it` | Planner, IT | Add consultants and leave days, assign tasks (IT only) |
+| `planner_hr` | Planner, HR | The same for the HR department |
+| `ayse` | Consultant | See her own tasks (read-only) |
+
+To start again with fresh demo data, stop the server and delete `cms.db`.
 
 Run the tests (from the `backend` folder):
 
 ```
 venv\Scripts\python.exe -m pytest -v
+```
+
+Expected result: `13 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
+
+```
+venv\Scripts\python.exe -m pytest -s tests/test_performance.py
 ```
 
 The commands above are for Windows. On macOS or Linux, use `venv/bin/python` instead of `venv\Scripts\python.exe`.
@@ -91,14 +112,18 @@ consultant-management-system/
 ├── backend/
 │   ├── requirements.txt          # Exact package versions
 │   ├── pytest.ini                # Test settings
+│   ├── .env.example              # Required settings (copy to .env)
 │   ├── app/
-│   │   ├── main.py               # FastAPI application: pages and form handling
+│   │   ├── main.py               # Pages, form handling, login, role and department checks
 │   │   ├── constraints.py        # Restriction check (four restriction types)
 │   │   ├── database.py           # SQLite connection and tables
-│   │   └── templates/
-│   │       └── index.html        # Task assignment page (Jinja2)
+│   │   ├── security.py           # Password hashing
+│   │   └── templates/            # Jinja2 pages (base.html = common layout)
 │   └── tests/
-│       └── test_constraints.py   # Automated tests for the restriction check
+│       ├── conftest.py           # Test settings and a fresh test database for every test
+│       ├── test_constraints.py   # Unit tests: restriction check
+│       ├── test_web.py           # System tests over HTTP: login, roles, departments, tasks
+│       └── test_performance.py   # Performance test (NFR-03)
 └── docs/
     ├── report-draft.md           # Graduation Project Report (updated every week)
     ├── project-description.md    # Week 1: project description
@@ -109,16 +134,29 @@ consultant-management-system/
     └── weekly-progress/
         ├── week03.md             # Week 3: progress log
         ├── week04.md             # Week 4: progress log
-        └── week-04/              # Week 4: screenshots
+        ├── week05.md             # Week 5: progress log
+        ├── week06.md             # Week 6: testing report sheet
+        ├── week-04/              # Week 4: screenshots
+        └── week-05/              # Week 5: screenshots
 ```
 
 ## Current Status
 
-Week 4 - First working prototype.
+Week 6 - Testing and validation.
 
-**Working now:** task assignment page with an automatic restriction check (FR-05). An allowed task is saved and shown in the task table; a rejected task is not saved and the reason is shown.
+**Working now:**
+- Login with three roles: admin, planner, consultant (passwords stored as salted hashes)
+- Departments: the admin adds departments; each planner sees and changes only his or her department's data
+- Adding consultants (working days, weekly limit, monthly budget) and leave days
+- Task assignment with an automatic check of the four restriction types; a rejected task is not saved and the reason is shown
+- Consultants see their own tasks (read-only)
+- 13 automated tests (unit, system over HTTP, performance); all pass
 
-**Known limitations:** no login, roles or departments yet; consultants and leave days are demo data added in the code; the task table shows the consultant id instead of the name.
+**Known limitations:**
+- All demo users share one password; there is no page to create users or change passwords
+- Tables show consultant ids and working-day numbers instead of names
+- The consultant's tasks are shown as a list, not as a calendar
+- Adding departments and password storage have no separate automated tests
 
 ### Week 1 - Project definition and research
 - [x] Project idea, problem and objective defined
@@ -144,5 +182,16 @@ Week 4 - First working prototype.
 - [x] Normal, boundary and invalid inputs verified; one defect found and fixed
 - [x] Report chapter 13 (Implementation, Stage 1)
 
+### Week 5 - Core implementation
+- [x] Stage 2: forms to add consultants and leave days (FR-03, FR-04)
+- [x] Stage 3: login with roles, departments, consultant view (FR-01, FR-02, FR-06, NFR-01, NFR-02)
+- [x] Settings and secrets moved to `.env`; common page layout (`base.html`)
+- [x] Report chapter 14 (Implementation, Architecture, Technology Stack, Stages 2 and 3)
+
+### Week 6 - Testing and validation
+- [x] Testing strategy: unit, system (HTTP) and performance tests, separate test database
+- [x] One defect found (duplicate leave day), corrected and retested
+- [x] Report chapter 15 (Testing Methodology, Results, Validation, Stage 4)
+
 ### Next
-- [ ] Week 5 - Consultant and leave day forms, login with roles, departments
+- [ ] Week 7 - Reproducibility, installation and integration
