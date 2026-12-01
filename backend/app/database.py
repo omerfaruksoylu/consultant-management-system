@@ -1,11 +1,13 @@
 """Database connection and tables (SQLite + SQLAlchemy)."""
+import os
 from datetime import date
 from typing import Optional
 
 from sqlalchemy import ForeignKey, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-engine = create_engine("sqlite:///cms.db")      # the database is the file backend/cms.db
+# The database is the file backend/cms.db. Tests set CMS_DATABASE_URL to use a separate, temporary file.
+engine = create_engine(os.environ.get("CMS_DATABASE_URL", "sqlite:///cms.db"))
 SessionLocal = sessionmaker(bind=engine)
 
 
