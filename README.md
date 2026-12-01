@@ -54,25 +54,61 @@ The user works in a web browser. The browser sends requests to a FastAPI applica
 
 Details: Graduation Project Report, section 12.
 
-## How to Run
+## Installation and Running
 
-Requirements: Python (developed with 3.14.7) and Git.
+### Prerequisites
+
+| Tool | Version tested | Check with |
+|---|---|---|
+| Python | 3.14.7 (3.13 or newer is required) | `python --version` |
+| Poetry | 2.5.1 | `poetry --version` |
+| Git | any recent version | `git --version` |
+
+Poetry is installed once per computer; see https://python-poetry.org/docs/#installation. All other dependencies are listed in `backend/pyproject.toml`, and their exact versions are fixed in `backend/poetry.lock`.
+
+### 1. Download and install
 
 ```
 git clone https://github.com/omerfaruksoylu/consultant-management-system.git
 cd consultant-management-system/backend
-python -m venv venv
-venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env
+poetry install
 ```
 
-Open `backend/.env` in an editor and set both values: `CMS_SECRET_KEY` (a long random text, for example the output of `python -c "import secrets; print(secrets.token_hex(32))"`) and `CMS_DEMO_PASSWORD`. The `.env` file is not uploaded to GitHub. Then start the server:
+`poetry install` creates a virtual environment in `backend/.venv` (set in `poetry.toml`) and installs the exact versions from `poetry.lock`, including the test tools (pytest, httpx2). To install only what the application needs, without the test tools, use `poetry install --without dev`.
+
+### 2. Configure
+
+Copy the example settings file and edit the copy:
 
 ```
-venv\Scripts\python.exe -m uvicorn app.main:app --reload
+copy .env.example .env          (Windows)
+cp .env.example .env            (macOS / Linux)
 ```
 
-Open http://127.0.0.1:8000 in a browser. On the first start, the database file `backend/cms.db` is created with invented demo data: departments IT and HR, two consultants, and four users. All demo users use the password `CMS_DEMO_PASSWORD` from `.env`.
+Open `backend/.env` in an editor and replace both `change-me` values:
+
+| Setting | Meaning |
+|---|---|
+| `CMS_SECRET_KEY` | Long random text that signs the login cookie, for example the output of `poetry run python -c "import secrets; print(secrets.token_hex(32))"` |
+| `CMS_DEMO_PASSWORD` | Password of all demo users |
+
+The `.env` file is ignored by Git and must never be uploaded.
+
+### 3. Run
+
+```
+poetry run python -m uvicorn app.main:app --reload
+```
+
+Expected output (the first time):
+
+```
+Demo users created: admin, planner_it, planner_hr, ayse (password: CMS_DEMO_PASSWORD in .env)
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Application startup complete.
+```
+
+Open http://127.0.0.1:8000 in a browser and log in. On the first start, the database file `backend/cms.db` is created with invented demo data: departments IT and HR, two consultants and four users. All demo users use the password `CMS_DEMO_PASSWORD` from `.env`.
 
 | Username | Role | Can do |
 |---|---|---|
@@ -81,27 +117,32 @@ Open http://127.0.0.1:8000 in a browser. On the first start, the database file `
 | `planner_hr` | Planner, HR | The same for the HR department |
 | `ayse` | Consultant | See her own tasks (read-only) |
 
+Example: log in as `planner_it`, select Ayse Demo, enter 2026-11-18 and a title, and click Assign. The page shows "Rejected: Consultant is on leave on 2026-11-18." Enter 2026-11-16 instead: the task is saved and appears in the table.
+
 To start again with fresh demo data, stop the server and delete `cms.db`.
 
-Run the tests (from the `backend` folder):
+### 4. Run the tests
 
 ```
-venv\Scripts\python.exe -m pytest -v
+poetry run python -m pytest -v
 ```
 
 Expected result: `13 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
 
 ```
-venv\Scripts\python.exe -m pytest -s tests/test_performance.py
+poetry run python -m pytest -s tests/test_performance.py
 ```
 
-The commands above are for Windows. On macOS or Linux, use `venv/bin/python` instead of `venv\Scripts\python.exe`.
+### Common installation problems
 
-**Note for Windows with Smart App Control:** if the start fails with `ImportError: DLL load failed while importing _util_cy`, Windows is blocking the compiled SQLAlchemy files. Delete them; SQLAlchemy then uses its pure Python versions:
-
-```
-Get-ChildItem venv\Lib\site-packages\sqlalchemy -Recurse -Filter *.pyd | Remove-Item
-```
+| Problem | Cause and solution |
+|---|---|
+| `RuntimeError: Missing settings: copy .env.example to .env and fill in the values.` | The `.env` file is missing or a value is empty. Do step 2. |
+| `...\.venv\Scripts\pytest.exe' was blocked by your organization's Device Guard policy` (Windows) | Windows application control blocks the small `.exe` launchers that are created in `.venv\Scripts` during installation. This happened during the clean-installation test. Run the tools through Python, as in the commands above: `poetry run python -m pytest` and `poetry run python -m uvicorn ...`, not `poetry run pytest`. |
+| `poetry` is not recognized | Poetry is not installed or not on the PATH. Install it as described in the Poetry documentation, then open a new terminal. |
+| `ImportError: DLL load failed while importing _util_cy` (Windows) | Windows Smart App Control blocked SQLAlchemy's compiled files. This happened with SQLAlchemy 2.1.8 during development, but not with 2.1.9. Delete the compiled files; SQLAlchemy then uses its pure Python versions: `Get-ChildItem .venv\Lib\site-packages\sqlalchemy -Recurse -Filter *.pyd \| Remove-Item` |
+| `no such column` error after updating the code | The database was created by an older version of the code. Stop the server and delete `cms.db`; it is created again with the demo data. |
+| Port 8000 is already in use | Another server is still running. Stop it with Ctrl+C, or start on another port: `poetry run python -m uvicorn app.main:app --port 8001` |
 
 ## Repository Structure
 
@@ -110,7 +151,9 @@ consultant-management-system/
 ├── README.md                     # Project overview (this file)
 ├── .gitignore
 ├── backend/
-│   ├── requirements.txt          # Exact package versions
+│   ├── pyproject.toml            # Dependencies (Poetry); test tools in the "dev" group
+│   ├── poetry.lock               # Exact versions of all packages
+│   ├── poetry.toml               # Poetry setting: virtual environment in backend/.venv
 │   ├── pytest.ini                # Test settings
 │   ├── .env.example              # Required settings (copy to .env)
 │   ├── app/
