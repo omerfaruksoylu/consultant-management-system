@@ -609,9 +609,9 @@ In Week 6, I plan to test systematically: automated tests for login and roles, a
 | System tests over HTTP | The whole application: login, role and department checks, forms, restriction check, database and the returned page | Most requirements describe what a user may or may not do. The tests send the same requests as a browser and check both the page and the database. |
 | Performance test | Loading time of the planner's page with a large department | NFR-03 sets a time limit that can only be checked by measuring it. |
 
-**Tools and environment.** All tests use pytest 9.2.0 on Windows with Python 3.14.7, on my development laptop. The system tests use FastAPI's `TestClient`, which sends HTTP requests directly to the application without starting the server. It needs the package httpx2, which was added to `requirements.txt`.
+**Tools and environment.** All tests use pytest 9.2.0 on Windows with Python 3.14.7, on my development laptop. The system tests use FastAPI's `TestClient`, which sends HTTP requests directly to the application without starting the server (FastAPI, n.d.-c). It needs the package httpx2, which was added to `requirements.txt`.
 
-**Test isolation.** The application always used the database file `cms.db`. Because each test deletes and recreates the tables, running the tests would have deleted the developer's data. I made the database location configurable with the setting `CMS_DATABASE_URL` (default: `cms.db`). The file `tests/conftest.py` sets it to a separate file, `cms_test.db`, and also gives the tests their own secret key and demo password, so the tests do not need the `.env` file. A pytest fixture creates the tables again with the same demo data before every test, so each test starts from the same known state and does not depend on the others.
+**Test isolation.** The application always used the database file `cms.db`. Because each test deletes and recreates the tables, running the tests would have deleted the developer's data. I made the database location configurable with the setting `CMS_DATABASE_URL` (default: `cms.db`). The file `tests/conftest.py` sets it to a separate file, `cms_test.db`, and also gives the tests their own secret key and demo password, so the tests do not need the `.env` file. A pytest fixture (pytest, n.d.) creates the tables again with the same demo data before every test, so each test starts from the same known state and does not depend on the others.
 
 **Test-case design.** Each system test follows the same pattern: log in as a given user, send a form, check the message on the page, and check whether the database changed. Checking the database is important: a rejected request must not save anything, even if the message looks correct.
 
@@ -726,15 +726,118 @@ This is far below the limit. The measurement includes reading the data from SQLi
 - The pages were tested through HTTP, not in a real browser. Browser behaviour such as the `required` form attribute was checked manually in Weeks 4 and 5.
 - An invalid date sent without the form (for example "2026-13-01") is rejected by FastAPI with a technical error response (HTTP 422) instead of a friendly message. With the browser's date field this input cannot be entered.
 
+## 16. Reproducibility, Installation and Integration (Week 7)
+
+### 16.1 Integration of the Components
+
+All components were already connected at the end of Week 5, and the system tests of Week 6 exercise them together: each test sends an HTTP request from the browser side through FastAPI, the login, role and department checks, the restriction check module and SQLAlchemy to the SQLite database, and checks the page that Jinja2 builds from the result. The architecture in Figure 1 therefore did not change in Week 7. The work of this week concentrated on making the integrated system installable by another developer.
+
+### 16.2 Dependencies and Configuration
+
+Until Week 6, the dependencies were installed with pip from `requirements.txt`, which was created with `pip freeze`. This file had two weaknesses: it mixed the packages needed to run the application with the test tools, and it was a plain list of the packages on my computer rather than a description of what the project needs. In Week 7, I moved the dependency management to Poetry (Python Poetry, n.d.). The direct dependencies and their allowed version ranges are written in `backend/pyproject.toml`; the test tools pytest and httpx2 are in a separate development group. Poetry resolves all packages and writes their exact versions into `backend/poetry.lock`, so `poetry install` installs the same versions on every computer. The setting in `backend/poetry.toml` places the virtual environment in `backend/.venv`, which is excluded from Git. `requirements.txt` and the old `venv` folder were removed, so that there is only one source of dependency information. Table 28 lists the environment that was tested.
+
+*Table 28: Tested environment and dependencies*
+
+| Item | Version or file |
+|---|---|
+| Operating system | Windows 11 |
+| Python | 3.14.7 |
+| Poetry | 2.5.1 |
+| Application libraries (from `poetry.lock`) | FastAPI 0.163.2, Uvicorn 0.54.0, SQLAlchemy 2.1.9, Jinja2 3.1.6, python-multipart 0.0.34, itsdangerous 2.2.0, python-dotenv 1.2.4 |
+| Test tools (development group) | pytest 9.2.0, httpx2 2.17.0 |
+| Configuration | `.env` created from `.env.example` (secret key and demo password); not in Git |
+| Sample data | Created automatically on the first start: departments IT and HR, two consultants, four users |
+| Commands | Install `poetry install`; run `poetry run python -m uvicorn app.main:app`; test `poetry run python -m pytest` |
+
+### 16.3 Installation Guide
+
+The README was rewritten as a step-by-step installation guide: prerequisites with the tested versions, cloning, `poetry install`, creating and filling in `.env`, starting the server with the expected terminal output, an example use case, running the tests, and a table of common installation problems with their solutions. The guide is not repeated here; it is in the `README.md` file of the repository.
+
+### 16.4 Reproducibility Test
+
+**Method.** To check that the README is sufficient, I cloned the repository into a new, empty folder on my laptop and followed the instructions step by step. A separate folder was necessary because my development folder already contained `.env`, `.venv` and `cms.db`, which could hide missing files or steps. No other student was available to repeat the test, so this is recorded as a limitation (section 16.7). After the problems were corrected, I repeated the test in a second new folder with the latest commit. Table 29 shows the results of both runs.
+
+*Table 29: Reproducibility test results (Windows 11, Python 3.14.7, Poetry 2.5.1, 1 December 2026)*
+
+| ID | Operation | Expected result | First run (commit 98ad717) | Retest (commit 364c07a) |
+|---|---|---|---|---|
+| R01 | Clone repository | Repository downloaded | Pass | Pass |
+| R02 | Install dependencies (`poetry install`) | Installation completes | Pass: 29 packages installed from the lock file | Pass |
+| R03 | Configure (`copy .env.example .env`) | Settings file created | **Fail**: "The system cannot find the file specified"; the file in the repository was named `env.example` | Pass |
+| R04 | Start the server | System starts | Pass (after creating `.env` by hand) | Pass |
+| R05 | Main use case | Rejected and accepted assignments | Pass: tasks saved and shown | Pass (Figures 13 and 14) |
+| R06 | Run the tests (`poetry run pytest`) | 13 tests pass | **Fail**: `pytest.exe` "was blocked by your organization's Device Guard policy"; with `python -m pytest`: 13 passed | Pass: 13 passed |
+
+![Figure 13](weekly-progress/week-07/01-clean-install-rejected.png)
+
+*Figure 13: Retest on a fresh clone. An assignment on a Thursday is rejected.*
+
+![Figure 14](weekly-progress/week-07/02-clean-install-accepted.png)
+
+*Figure 14: Retest on a fresh clone. An assignment on a Wednesday is saved; the empty table before it shows that the installation started without data.*
+
+Figures 13 and 14 show the main use case on the fresh installation: the restriction check rejects a day on which the consultant does not work and saves an allowed day.
+
+### 16.5 Problems, Diagnosis and Corrections
+
+**Problem 1 — wrong file name (R03).** The copy command failed, and `dir /a` showed that the example settings file was called `env.example` instead of `.env.example`. The leading dot had been lost when the file was saved on Windows. On my development computer the problem was invisible, because `.env` had been created by hand; it could only be found from a fresh clone. I renamed the file with `git mv` (commit [eb3a4da](https://github.com/omerfaruksoylu/consultant-management-system/commit/eb3a4da)). In the retest, the copy command worked.
+
+**Problem 2 — blocked test launcher (R06).** During installation, Poetry creates small launcher programs such as `.venv\Scripts\pytest.exe`. Windows application control (Smart App Control, reported as "Device Guard") blocked this new, unsigned program in the fresh folder, although the same command had worked in my development folder. Running the tool through the Python interpreter, `poetry run python -m pytest`, does not use the launcher, and all 13 tests passed. I changed all commands in the README to the `python -m` form and added the error to the table of common problems (commit [364c07a](https://github.com/omerfaruksoylu/consultant-management-system/commit/364c07a)). In the retest, the tests passed with the documented command.
+
+**Observation — compiled SQLAlchemy files.** In Week 4, Windows blocked the compiled `.pyd` files of SQLAlchemy 2.1.8 (section 13.4). With SQLAlchemy 2.1.9, installed by Poetry in Week 7, the compiled file was loaded without being blocked; I checked this by printing the file that Python loaded (`...\sqlalchemy\sql\_util_cy.cp314-win_amd64.pyd`). The workaround remains in the README as a possible problem on other computers.
+
+### 16.6 Development Process — Stage 5
+
+*Table 30: Development Stage 5 record (Integrated and reproducible system)*
+
+| Field | Description |
+|---|---|
+| Date and objective | 1 December 2026. Make the integrated system installable and runnable by another developer using only the repository and the README. |
+| Integrated components | Browser, FastAPI application (login, roles, departments, restriction check, Jinja2 pages), SQLAlchemy and SQLite, configuration through `.env`, automated tests. |
+| Technical decision | Dependencies managed with Poetry: one `pyproject.toml` with separate application and development groups, and a lock file with exact versions. Commands documented as `poetry run python -m ...` so that they also work where Windows blocks launcher programs. The architecture did not change. |
+| Problem and solution | (1) `env.example` had the wrong name → renamed. (2) `pytest.exe` blocked by Windows → `python -m pytest` in the README. Both found only in a fresh clone. |
+| Evidence and test results | Table 29, Figures 13 and 14, terminal outputs of both runs. |
+| GitHub commit links | [98ad717](https://github.com/omerfaruksoylu/consultant-management-system/commit/98ad717) Poetry; [eb3a4da](https://github.com/omerfaruksoylu/consultant-management-system/commit/eb3a4da) file name fix; [364c07a](https://github.com/omerfaruksoylu/consultant-management-system/commit/364c07a) installation guide |
+| Limitations and next step | No peer test; tested only on Windows 11. Next: complete the report and the README for the final review (Week 8). |
+
+### 16.7 Answers to the Week 7 Questions
+
+**1. What does software reproducibility mean, and why is it important?** Software reproducibility means that another person can follow the same steps on another computer, or even another operating system, and get the same result. It is important because a project that only works on the developer's own computer cannot be used, tested or continued by anyone else.
+
+**2. What dependencies are necessary to run your project?** The project needs Python, Poetry and Git. I manage all libraries with Poetry, and `poetry.lock` keeps their exact versions. A `.env` file is also required.
+
+**3. How do the main components of your system communicate?** The browser sends a form to FastAPI over HTTP. FastAPI checks the user's login, role and department, then runs the restriction check. It reads and saves data in SQLite through SQLAlchemy. Finally, Jinja2 builds the HTML page that is sent back to the browser.
+
+**4. What steps must another developer follow to install your project?** Install Python, Poetry and Git; clone the repository and go to the `backend` folder; run `poetry install`; copy `.env.example` to `.env` and fill in the two values; start the server with `poetry run python -m uvicorn app.main:app` and log in; run the tests with `poetry run python -m pytest`.
+
+**5. What integration or installation problems did you encounter?** I had two problems on Windows. First, Windows blocked the compiled `.pyd` files of SQLAlchemy, so I deleted them and SQLAlchemy used its normal Python files instead. Second, Windows Device Guard blocked `pytest.exe` in a fresh installation, so I changed the commands to `python -m pytest`.
+
+**6. How did you verify that the integrated system works correctly?** I ran the 13 automated tests and they all passed. I also tested the main use case by hand. Finally, I installed the project again from a fresh clone and repeated the tests.
+
+**7. What would happen if someone downloaded your repository today?** If they follow the README, they can install and run the project, log in and run the tests. They only need Python and Poetry, and they must create their own `.env` file, because it is not in the repository for security reasons. The system starts with demo data, not real company data.
+
+**8. What improvements are still necessary before the final demonstration?** Tasks cannot be deleted or edited yet. The consultant sees a list of tasks instead of a calendar. Adding departments and password storage still need their own tests.
+
+### 16.8 Limitations
+
+- The reproducibility test was done by me, not by another student, and only on Windows 11.
+- The installation requires Poetry, which is one more tool to install than plain pip.
+
 ## References
 
 FastAPI. (n.d.-a). *FastAPI*. Retrieved November 13, 2026, from https://fastapi.tiangolo.com/
 
 FastAPI. (n.d.-b). *Templates*. Retrieved November 13, 2026, from https://fastapi.tiangolo.com/advanced/templates/
 
+FastAPI. (n.d.-c). *Testing*. Retrieved November 25, 2026, from https://fastapi.tiangolo.com/tutorial/testing/
+
 Meta Open Source. (n.d.). *Learn React*. Retrieved November 13, 2026, from https://react.dev/learn
 
 Panko, R. R. (2015). What we don't know about spreadsheet errors today: The facts, why we don't believe them, and what we need to do. In *Proceedings of the EuSpRIG 2015 Conference*. European Spreadsheet Risks Interest Group. https://arxiv.org/abs/1602.02601
+
+pytest. (n.d.). *How to use fixtures*. Retrieved November 25, 2026, from https://docs.pytest.org/en/stable/how-to/fixtures.html
+
+Python Poetry. (n.d.). *Basic usage*. Retrieved December 1, 2026, from https://python-poetry.org/docs/basic-usage/
 
 SQLite. (n.d.). *Appropriate uses for SQLite*. Retrieved November 13, 2026, from https://www.sqlite.org/whentouse.html
 

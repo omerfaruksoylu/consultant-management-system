@@ -179,13 +179,15 @@ consultant-management-system/
         ├── week04.md             # Week 4: progress log
         ├── week05.md             # Week 5: progress log
         ├── week06.md             # Week 6: testing report sheet
+        ├── week07.md             # Week 7: progress log and reproducibility test
         ├── week-04/              # Week 4: screenshots
-        └── week-05/              # Week 5: screenshots
+        ├── week-05/              # Week 5: screenshots
+        └── week-07/              # Week 7: clean-installation screenshots
 ```
 
 ## Current Status
 
-Week 6 - Testing and validation.
+Week 7 - Reproducibility, installation and integration.
 
 **Working now:**
 - Login with three roles: admin, planner, consultant (passwords stored as salted hashes)
@@ -236,5 +238,11 @@ Week 6 - Testing and validation.
 - [x] One defect found (duplicate leave day), corrected and retested
 - [x] Report chapter 15 (Testing Methodology, Results, Validation, Stage 4)
 
+### Week 7 - Reproducibility, installation and integration
+- [x] Dependencies managed with Poetry (`pyproject.toml`, `poetry.lock`)
+- [x] Installation guide with common problems
+- [x] Clean-installation test from a fresh clone; two problems found, corrected and retested
+- [x] Report chapter 16 (Installation, Reproducibility test, Stage 5)
+
 ### Next
-- [ ] Week 7 - Reproducibility, installation and integration
+- [ ] Week 8 - Report completion and final README
