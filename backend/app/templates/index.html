@@ -12,11 +12,16 @@
     <button type="submit">Assign</button>
   </form>
 
-  <h2>Consultants</h2>
+  <h2>Capacity</h2>
   <table>
-    <tr><th>Name</th><th>Working days</th><th>Weekly limit</th><th>Monthly budget</th></tr>
+    <tr><th>Name</th><th>Working days</th><th>Week of {{ week.strftime("%d %b") }}</th><th>{{ month.strftime("%B %Y") }}</th></tr>
     {% for c in consultants %}
-      <tr><td>{{ c.name }}</td><td>{{ c.working_weekdays | weekdays }}</td><td>{{ c.weekly_limit }}</td><td>{{ c.monthly_budget_days }}</td></tr>
+      {% set w, m = used[c.id] %}
+      <tr>
+        <td>{{ c.name }}</td><td>{{ c.working_weekdays | weekdays }}</td>
+        <td class="{{ 'full' if w >= c.weekly_limit else '' }}">{{ w }} / {{ c.weekly_limit }} days</td>
+        <td class="{{ 'full' if m >= c.monthly_budget_days else '' }}">{{ m }} / {{ c.monthly_budget_days }} days</td>
+      </tr>
     {% endfor %}
   </table>
 

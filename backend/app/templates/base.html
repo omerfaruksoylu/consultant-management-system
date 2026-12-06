@@ -1,29 +1,42 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Consultant Management System</title>
+  <link rel="stylesheet" href="/static/pico.classless.min.css">   <!-- Pico CSS (MIT licence), stored in the project -->
   <style>
-    body { font-family: Arial, sans-serif; max-width: 760px; margin: 30px auto; }
-    form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
-    .ok { background: #e6f4e6; padding: 10px; }
-    .error { background: #fde4e4; padding: 10px; }
-    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
-    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    form input:not([type=checkbox]), form select, form button[type=submit] { width: auto; margin-bottom: 0; }
+    form label { margin-bottom: 0; }
+    .ok, .error { padding: 10px 14px; border-radius: 6px; }
+    .ok { background: #e3f4e6; color: #145a24; }
+    .error { background: #fbe4e4; color: #8a1c1c; }
+    td form button[type=submit] { padding: 2px 10px; font-size: 0.85em; background: none; color: #b42318; border-color: #b42318; }
+    .calendar td { vertical-align: top; height: 70px; width: 14%; }
+    .calendar .other-month { opacity: 0.35; }
+    .full { color: #b42318; font-weight: bold; }   /* limit reached: no more tasks in this week or month */
+    .task { background: #e8eefc; border-radius: 4px; padding: 1px 4px; margin-top: 2px; font-size: 0.85em; }
   </style>
 </head>
 <body>
   {% if user %}
-    <p>
-      {% if user.role == "planner" %}<a href="/">Assign tasks</a> | <a href="/consultants">Consultants</a> |{% endif %}
-      Logged in as <b>{{ user.username }}</b> ({{ user.role }}) | <a href="/logout">Log out</a>
-    </p>
+    <header>
+      <nav>
+        <ul><li><strong>Consultant Management System</strong></li></ul>
+        <ul>
+          {% if user.role == "planner" %}<li><a href="/">Assign tasks</a></li><li><a href="/consultants">Consultants</a></li>{% endif %}
+          <li>{{ user.username }} ({{ user.role }})</li>
+          <li><a href="/logout">Log out</a></li>
+        </ul>
+      </nav>
+    </header>
   {% endif %}
-
-  {% if message %}
-    <p class="{{ 'ok' if ok else 'error' }}">{{ message }}</p>
-  {% endif %}
-
-  {% block content %}{% endblock %}
+  <main>
+    {% if message %}
+      <p class="{{ 'ok' if ok else 'error' }}">{{ message }}</p>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

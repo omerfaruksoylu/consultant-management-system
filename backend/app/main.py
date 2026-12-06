@@ -1,10 +1,12 @@
+import calendar
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from starlette.middleware.sessions import SessionMiddleware
@@ -20,6 +22,7 @@ if not os.environ.get("CMS_SECRET_KEY") or not os.environ.get("CMS_DEMO_PASSWORD
 app = FastAPI(title="Consultant Management System")
 app.add_middleware(SessionMiddleware, secret_key=os.environ["CMS_SECRET_KEY"])   # signs the login cookie
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")   # CSS file
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 templates.env.filters["weekdays"] = lambda text: ", ".join(WEEKDAYS[int(d)] for d in text.split(","))   # "0,3" -> "Mon, Thu"
 
@@ -143,17 +146,28 @@ def check(db, consultant: Consultant, day: date) -> constraints.CheckResult:
         monthly_budget_days=consultant.monthly_budget_days,
         leave_days=set(db.scalars(select(LeaveDay.day).where(LeaveDay.consultant_id == consultant.id))),
     )
-    existing = [constraints.Assignment(t.consultant_id, t.day)
-                for t in db.scalars(select(Task).where(Task.consultant_id == consultant.id))]
-    return constraints.check_assignment(rules, existing, day)
+    return constraints.check_assignment(rules, assignments(db, consultant.id), day)
 
 
-def show_tasks(request: Request, db, user, message=None, ok=True):
+def assignments(db, consultant_id: int) -> list[constraints.Assignment]:
+    return [constraints.Assignment(consultant_id, d)
+            for d in db.scalars(select(Task.day).where(Task.consultant_id == consultant_id))]
+
+
+def capacity(db, consultants, day: date) -> dict:
+    """Used days of each consultant in the week and the month of `day`, e.g. {1: (1, 4)}."""
+    return {c.id: constraints.used_days(c.id, assignments(db, c.id), day) for c in consultants}
+
+
+def show_tasks(request: Request, db, user, message=None, ok=True, day: date | None = None):
+    """`day` selects the week and month of the capacity table: the assigned day, or today."""
+    day = day or date.today()
     consultants = department_consultants(db, user)
     tasks = db.scalars(select(Task).join(Consultant).where(Consultant.department_id == user.department_id)
                        .order_by(Task.day)).all()
     return render(request, "index.html", user, message=message, ok=ok, consultants=consultants, tasks=tasks,
-                  names={c.id: c.name for c in consultants})
+                  names={c.id: c.name for c in consultants}, used=capacity(db, consultants, day),
+                  week=constraints.week_start(day), month=day)
 
 
 @app.get("/")
@@ -180,8 +194,8 @@ def assign_task(request: Request, consultant_id: int = Form(), day: date = Form(
         if result.allowed:
             db.add(Task(consultant_id=consultant_id, day=day, title=title))
             db.commit()
-            return show_tasks(request, db, user, f"Task assigned to {consultant.name} on {day}.")
-        return show_tasks(request, db, user, f"Rejected: {result.reason}.", ok=False)
+            return show_tasks(request, db, user, f"Task assigned to {consultant.name} on {day}.", day=day)
+        return show_tasks(request, db, user, f"Rejected: {result.reason}.", ok=False, day=day)
 
 
 @app.post("/tasks/{task_id}/delete")
@@ -196,7 +210,7 @@ def delete_task(request: Request, task_id: int):
         day = task.day
         db.delete(task)
         db.commit()
-        return show_tasks(request, db, user, f"Task on {day} deleted.")
+        return show_tasks(request, db, user, f"Task on {day} deleted.", day=day)
 
 
 def show_consultants(request: Request, db, user, message=None, ok=True):
@@ -254,10 +268,23 @@ def add_leave_day(request: Request, consultant_id: int = Form(), day: date = For
 # ---------- Consultant: own tasks only, read-only (FR-06) ----------
 
 @app.get("/my-tasks")
-def my_tasks(request: Request):
+def my_tasks(request: Request, month: str = ""):
+    """Calendar of one month; ?month=2026-12 selects the month, the default is the current month."""
     with SessionLocal() as db:
         user = get_user(request, db, "consultant")
         if not user:
             return go_home(request, db)
-        tasks = db.scalars(select(Task).where(Task.consultant_id == user.consultant_id).order_by(Task.day)).all()
-        return render(request, "my_tasks.html", user, tasks=tasks)
+        try:
+            first = date.fromisoformat(month + "-01") if month else date.today().replace(day=1)
+        except ValueError:                                     # invalid month in the address: show this month
+            first = date.today().replace(day=1)
+        weeks = calendar.Calendar().monthdatescalendar(first.year, first.month)    # weeks Monday-Sunday
+        tasks = db.scalars(select(Task).where(Task.consultant_id == user.consultant_id,
+                                              Task.day >= weeks[0][0], Task.day <= weeks[-1][-1])).all()
+        by_day = {}
+        for t in tasks:
+            by_day.setdefault(t.day, []).append(t.title)
+        previous = (first - timedelta(days=1)).replace(day=1)                     # first day of last month
+        following = date(first.year + first.month // 12, first.month % 12 + 1, 1)  # first day of next month
+        return render(request, "my_tasks.html", user, weeks=weeks, by_day=by_day, first=first,
+                      previous=previous.strftime("%Y-%m"), following=following.strftime("%Y-%m"))

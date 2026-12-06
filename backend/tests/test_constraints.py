@@ -1,7 +1,7 @@
 """Tests for the restriction check (FR-05)."""
 from datetime import date
 
-from app.constraints import Assignment, Consultant, check_assignment
+from app.constraints import Assignment, Consultant, check_assignment, used_days
 
 # October 2026: the 12th is a Monday
 MON, TUE, WED, FRI = date(2026, 10, 12), date(2026, 10, 13), date(2026, 10, 14), date(2026, 10, 16)
@@ -33,3 +33,8 @@ def test_weekly_limit():
 def test_monthly_budget():
     existing = [Assignment(1, date(2026, 10, 5)), Assignment(1, date(2026, 10, 6)), Assignment(1, MON)]
     assert not check_assignment(make_consultant(), existing, TUE).allowed
+
+def test_used_days():
+    existing = [Assignment(1, date(2026, 9, 28)),                       # Monday of the same week, but September
+                Assignment(1, date(2026, 10, 5)), Assignment(1, MON), Assignment(2, TUE)]   # (2 = another consultant)
+    assert used_days(1, existing, WED) == (1, 2)                       # week: only MON; month: 5 Oct + MON

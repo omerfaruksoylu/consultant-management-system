@@ -33,6 +33,14 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def used_days(consultant_id: int, existing: list[Assignment], day: date) -> tuple[int, int]:
+    """Return how many days are already assigned in the week and in the month of `day`."""
+    own = [a.day for a in existing if a.consultant_id == consultant_id]
+    week = sum(1 for d in own if week_start(d) == week_start(day))
+    month = sum(1 for d in own if (d.year, d.month) == (day.year, day.month))
+    return week, month
+
+
 def check_assignment(consultant: Consultant, existing: list[Assignment], day: date) -> CheckResult:
     """Check the four restriction types in order and return the first one that fails."""
     # 1) Working weekday
@@ -43,21 +51,14 @@ def check_assignment(consultant: Consultant, existing: list[Assignment], day: da
     if day in consultant.leave_days:
         return CheckResult(False, f"Consultant is on leave on {day.isoformat()}")
 
-    own = [a for a in existing if a.consultant_id == consultant.id]
+    week, month = used_days(consultant.id, existing, day)
 
     # 3) Weekly limit
-    same_week = [a for a in own if week_start(a.day) == week_start(day)]
-    if len(same_week) >= consultant.weekly_limit:
-        return CheckResult(
-            False, f"Weekly limit reached ({len(same_week)}/{consultant.weekly_limit} days)"
-        )
+    if week >= consultant.weekly_limit:
+        return CheckResult(False, f"Weekly limit reached ({week}/{consultant.weekly_limit} days)")
 
     # 4) Monthly budget
-    same_month = [a for a in own if (a.day.year, a.day.month) == (day.year, day.month)]
-    if len(same_month) >= consultant.monthly_budget_days:
-        return CheckResult(
-            False,
-            f"Monthly budget reached ({len(same_month)}/{consultant.monthly_budget_days} days)",
-        )
+    if month >= consultant.monthly_budget_days:
+        return CheckResult(False, f"Monthly budget reached ({month}/{consultant.monthly_budget_days} days)")
 
     return CheckResult(True, "OK")

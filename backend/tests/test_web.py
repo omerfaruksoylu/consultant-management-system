@@ -67,7 +67,7 @@ def test_T07_consultant_sees_only_own_tasks(client):                   # FR-06, 
     assign(client, 2, "2026-11-16", "Mehmet task")
     client.get("/logout")
     login(client, "ayse")
-    page = client.get("/my-tasks").text
+    page = client.get("/my-tasks?month=2026-11").text                  # calendar of November 2026
     assert "Ayse task" in page
     assert "Mehmet task" not in page
 
@@ -92,3 +92,18 @@ def test_T09_planner_cannot_delete_other_department_task(client):      # NFR-02
         task_id = db.scalars(select(Task.id)).first()
     assert "Task not found in your department." in client.post(f"/tasks/{task_id}/delete").text
     assert count(Task) == 1
+
+
+def test_T10_calendar_navigation_and_invalid_month(client):            # FR-06
+    login(client, "ayse")
+    page = client.get("/my-tasks?month=2026-12").text
+    assert "month=2026-11" in page and "month=2027-01" in page         # previous / next across the year end
+    assert client.get("/my-tasks?month=abc").status_code == 200        # an invalid month must not crash the page
+
+
+def test_T11_capacity_table_shows_used_days(client):                   # FR-05: capacity is visible before assigning
+    login(client, "planner_it")
+    page = assign(client, 1, "2026-11-16").text                         # Monday
+    assert "Week of 16 Nov" in page and "1 / 2 days" in page and "1 / 6 days" in page
+    page = assign(client, 1, "2026-11-17").text                         # Tuesday: weekly limit now reached
+    assert '<td class="full">2 / 2 days</td>' in page
