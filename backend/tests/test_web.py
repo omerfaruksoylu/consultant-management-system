@@ -117,6 +117,9 @@ def change_password(client, current, new, confirm=None):
 def test_T12_user_changes_own_password(client):                        # NFR-01: each user has an own password
     login(client, "ayse")
     assert '<p class="ok">Password changed.</p>' in change_password(client, "test-pass", "ayse-new-pass")
+    with SessionLocal() as db:                                                      # NFR-01: only salt + hash stored
+        stored = db.scalars(select(User.password_hash).where(User.username == "ayse")).one()
+    assert "ayse-new-pass" not in stored and len(stored.split("$")) == 2
     client.get("/logout")
     assert "Wrong username or password." in login(client, "ayse").text            # old password no longer works
     assert login(client, "ayse", "ayse-new-pass").url.path == "/my-tasks"           # new password works

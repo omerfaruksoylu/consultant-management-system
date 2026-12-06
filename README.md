@@ -21,12 +21,14 @@ Many departments (IT, accounting, human resources and others) work with consulta
 ## Main Features
 
 - Login with three roles: admin, planner and consultant (passwords stored as salted PBKDF2-SHA256 hashes)
-- Departments: the admin adds departments; a planner sees and changes only his or her department's data
-- Consultants with working weekdays, a weekly day limit and a monthly budget; leave days
+- Departments: the admin adds departments, switches between them and creates planner accounts; a planner sees and changes only his or her department's data
+- Consultants with working weekdays, a weekly day limit and a monthly budget; leave days (add and delete)
 - Task assignment with an automatic check of the four restriction types; a rejected task is not saved and the reason is shown
-- Deleting a task frees the day for a new assignment
-- Read-only list of own tasks for consultants
-- 15 automated tests (unit, system over HTTP and performance)
+- Capacity table: used days of each consultant in the week and the month, shown in red when a limit is reached
+- Calendars: consultants see their own tasks, planners see the tasks and leave days of their department
+- Deleting a task or a leave day frees the day for a new assignment
+- Every user can change his or her own password
+- 26 automated tests (unit, system over HTTP and performance)
 
 ## Architecture
 
@@ -41,6 +43,7 @@ The browser sends HTML forms to the FastAPI application over HTTP. FastAPI check
 | Python 3.14 | Whole project | One language for rules, web and tests |
 | FastAPI + Uvicorn | Web application and server | Simple request handling, form validation, built-in test client |
 | Jinja2 | Server-rendered HTML pages | No separate frontend project for a one-person, nine-week project (React was considered and not chosen) |
+| Pico CSS 2.1.1 | Page design | One CSS file stored in the project, so the pages also work without internet |
 | SQLAlchemy + SQLite | Database | No database server to install; one file is enough for one department |
 | itsdangerous, python-dotenv | Signed login cookie; settings from `.env` | Secrets stay out of the code and out of Git |
 | pytest + httpx2 | Automated tests | Unit, system and performance tests in one tool |
@@ -115,7 +118,7 @@ From the `backend` folder:
 poetry run python -m pytest -v
 ```
 
-Expected result: `15 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
+Expected result: `26 passed`. The tests use their own database file (`cms_test.db`) and their own settings, so they do not change `cms.db` and do not need `.env`. To see the measured time of the performance test (NFR-03):
 
 ```
 poetry run python -m pytest -s tests/test_performance.py
@@ -138,24 +141,30 @@ All demo users use the password `CMS_DEMO_PASSWORD` from `.env`. The demo data i
 
 | Username | Role | Can do |
 |---|---|---|
-| `admin` | Admin | Add departments |
-| `planner_it` | Planner, IT | Add consultants and leave days, assign tasks (IT only) |
+| `admin` | Admin | Add departments, view each department, add planners |
+| `planner_it` | Planner, IT | Add consultants and leave days, assign tasks, see capacity and the calendar (IT only) |
 | `planner_hr` | Planner, HR | The same for the HR department |
-| `ayse` | Consultant | See her own tasks (read-only) |
+| `ayse` | Consultant | See her own tasks on a calendar (read-only) |
+
+Every user can change the password under **Password** in the menu.
 
 Example: log in as `planner_it`, select Ayse Demo, enter 2026-11-18 and a title, and click Assign. The page shows "Rejected: Consultant is on leave on 2026-11-18." Enter 2026-11-16 instead: the task is saved and appears in the table.
 
-A task can be removed with its Delete button; the day can then be assigned again. To start again with fresh demo data, stop the server and delete `cms.db`.
+A task or a leave day can be removed with its Delete button; the day can then be assigned again. **Calendar** shows the whole department; use Previous and Next to change the month. To start again with fresh demo data, stop the server and delete `cms.db`.
 
 ## Screenshots
 
-| Planner page | Rejected assignment |
+| Planner page with capacity | Rejected assignment |
 |---|---|
-| ![Planner page](docs/weekly-progress/week-08/01-planner-final.png) | ![Rejected assignment](docs/weekly-progress/week-07/01-clean-install-rejected.png) |
+| ![Planner page](docs/weekly-progress/week-09/01-planner-capacity.png) | ![Rejected assignment](docs/weekly-progress/week-09/05-rejected-friday.png) |
 
-| Consultant view | Admin: departments |
+| Department calendar (planner) | Consultant calendar |
 |---|---|
-| ![Consultant view](docs/weekly-progress/week-08/02-consultant-my-tasks.png) | ![Departments](docs/weekly-progress/week-08/03-admin-departments.png) |
+| ![Department calendar](docs/weekly-progress/week-09/02-planner-calendar.png) | ![Consultant calendar](docs/weekly-progress/week-09/03-consultant-calendar.png) |
+
+| Admin: one department |
+|---|
+| ![Admin department view](docs/weekly-progress/week-09/04-admin-department-view.png) |
 
 ## Repository Structure
 
@@ -174,7 +183,8 @@ consultant-management-system/
 │   │   ├── constraints.py        # Restriction check (four restriction types)
 │   │   ├── database.py           # SQLite connection and tables
 │   │   ├── security.py           # Password hashing
-│   │   └── templates/            # Jinja2 pages (base.html = common layout)
+│   │   ├── templates/            # Jinja2 pages (base.html = common layout)
+│   │   └── static/               # Pico CSS file
 │   └── tests/
 │       ├── conftest.py           # Test settings and a fresh test database for every test
 │       ├── test_constraints.py   # Unit tests: restriction check
@@ -185,22 +195,21 @@ consultant-management-system/
     ├── project-description.md    # Week 1 project description
     ├── references.md             # Week 1 references
     ├── design/                   # Architecture diagram (PNG and draw.io source)
-    └── weekly-progress/          # Weekly logs (week03–week08) and screenshots
+    └── weekly-progress/          # Weekly logs (week03–week09) and screenshots
 ```
 
 ## Known Limitations
 
-- No user management: there is no page to create users or change passwords, so only the four demo users can log in.
-- Consultants see a list of their tasks, not a calendar.
-- Tasks can be deleted but not edited; consultants and leave days can be neither edited nor deleted.
-- Adding departments and the stored password values have no separate automated tests.
+- Consultant accounts cannot be created in the application; only the demo consultant can log in.
+- Tasks and consultants cannot be edited; a wrong task is deleted and assigned again.
+- The department calendar cannot be filtered by consultant name.
 - Runs on one computer with SQLite; not deployed to a server.
 
 ## Future Improvements
 
-1. User management: create planners and consultant accounts, change passwords
-2. Calendar view for consultants and planners
-3. Editing tasks, consultants and leave days; a "completed" status for tasks
+1. Consultant accounts created by the planner
+2. Editing tasks and consultants; a name filter in the calendar; a "completed" status for tasks
+3. Planning directly from the calendar
 4. Deployment with PostgreSQL and Docker
 5. An AI assistant that manages restrictions and tasks by chat, using the same restriction check
 
