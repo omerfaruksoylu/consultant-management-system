@@ -1,22 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>My tasks</h1>
-  <p>
-    <a href="/my-tasks?month={{ previous }}">&larr; Previous</a>
-    <strong>&nbsp; {{ first.strftime("%B %Y") }} &nbsp;</strong>
-    <a href="/my-tasks?month={{ following }}">Next &rarr;</a>
-  </p>
-  <table class="calendar">
-    <tr>{% for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}<th>{{ name }}</th>{% endfor %}</tr>
-    {% for week in weeks %}
-      <tr>
-        {% for day in week %}
-          <td class="{{ 'other-month' if day.month != first.month else '' }}">
-            <small>{{ day.day }}</small>
-            {% for title in by_day.get(day, []) %}<div class="task">{{ title }}</div>{% endfor %}
-          </td>
-        {% endfor %}
-      </tr>
-    {% endfor %}
-  </table>
+  {% include "_calendar.html" %}
 {% endblock %}

@@ -8,7 +8,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import constraints
@@ -133,8 +133,12 @@ def change_password(request: Request, current_password: str = Form(), new_passwo
 # ---------- Admin: departments (FR-02) ----------
 
 def show_departments(request: Request, db, user, message=None, ok=True):
+    departments = db.scalars(select(Department).order_by(Department.name)).all()
+    consultants = {d.id: len(consultants_of(db, d.id)) for d in departments}
+    planners = {d.id: db.scalars(select(User.username).where(User.role == "planner", User.department_id == d.id)).all()
+                for d in departments}
     return render(request, "departments.html", user, message=message, ok=ok,
-                  departments=db.scalars(select(Department)).all())
+                  departments=departments, consultants=consultants, planners=planners)
 
 
 @app.get("/departments")
@@ -154,15 +158,75 @@ def add_department(request: Request, name: str = Form()):
             return go_home(request, db)
         if not name.strip():
             return show_departments(request, db, user, "Rejected: Name cannot be empty.", ok=False)
+        same = db.scalars(select(Department).where(func.lower(Department.name) == name.strip().lower())).first()
+        if same:                                                   # the name is unique in the database
+            return show_departments(request, db, user, f"Rejected: Department {same.name} already exists.", ok=False)
         db.add(Department(name=name.strip()))
         db.commit()
         return show_departments(request, db, user, f"Department {name.strip()} added.")
 
 
+def show_department(request: Request, db, user, department, message=None, ok=True):
+    """One department for the admin: switch tabs, capacity, tasks, leave days and planners (read-only)."""
+    consultants = consultants_of(db, department.id)
+    ids = [c.id for c in consultants]
+    tasks = db.scalars(select(Task).where(Task.consultant_id.in_(ids)).order_by(Task.day)).all()
+    leave_days = db.scalars(select(LeaveDay).where(LeaveDay.consultant_id.in_(ids)).order_by(LeaveDay.day)).all()
+    planners = db.scalars(select(User).where(User.role == "planner", User.department_id == department.id)).all()
+    today = date.today()
+    return render(request, "department.html", user, message=message, ok=ok, department=department,
+                  departments=db.scalars(select(Department).order_by(Department.name)).all(),
+                  consultants=consultants, used=capacity(db, consultants, today), week=constraints.week_start(today),
+                  month=today, tasks=tasks, leave_days=leave_days, planners=planners,
+                  names={c.id: c.name for c in consultants})
+
+
+@app.get("/departments/{department_id}")
+def department_page(request: Request, department_id: int):
+    with SessionLocal() as db:
+        user = get_user(request, db, "admin")
+        if not user:
+            return go_home(request, db)
+        department = db.get(Department, department_id)
+        if not department:
+            return show_departments(request, db, user, "Rejected: Department not found.", ok=False)
+        return show_department(request, db, user, department)
+
+
+@app.post("/departments/{department_id}/planners")
+def add_planner(request: Request, department_id: int, username: str = Form(), password: str = Form()):
+    """The admin creates a planner with a temporary password; the planner changes it on /password."""
+    with SessionLocal() as db:
+        user = get_user(request, db, "admin")
+        if not user:
+            return go_home(request, db)
+        department = db.get(Department, department_id)
+        if not department:
+            return show_departments(request, db, user, "Rejected: Department not found.", ok=False)
+        username = username.strip()
+        error = None
+        if not username:
+            error = "Username cannot be empty."
+        elif db.scalars(select(User).where(func.lower(User.username) == username.lower())).first():
+            error = f"Username {username} is already used."
+        elif len(password) < 8:
+            error = "Temporary password must be at least 8 characters."
+        if error:
+            return show_department(request, db, user, department, f"Rejected: {error}", ok=False)
+        db.add(User(username=username, role="planner", department_id=department.id,
+                    password_hash=hash_password(password)))
+        db.commit()
+        return show_department(request, db, user, department, f"Planner {username} added to {department.name}.")
+
+
 # ---------- Planner: only the consultants of the planner's department (NFR-02) ----------
 
+def consultants_of(db, department_id: int):
+    return db.scalars(select(Consultant).where(Consultant.department_id == department_id)).all()
+
+
 def department_consultants(db, user):
-    return db.scalars(select(Consultant).where(Consultant.department_id == user.department_id)).all()
+    return consultants_of(db, user.department_id)
 
 
 def find_consultant(db, user, consultant_id: int):
@@ -299,26 +363,69 @@ def add_leave_day(request: Request, consultant_id: int = Form(), day: date = For
         return show_consultants(request, db, user, f"Leave day {day} added.")
 
 
-# ---------- Consultant: own tasks only, read-only (FR-06) ----------
+@app.post("/leave-days/{leave_id}/delete")
+def delete_leave_day(request: Request, leave_id: int):
+    """Remove a leave day added by mistake; the day can be used for tasks again."""
+    with SessionLocal() as db:
+        user = get_user(request, db, "planner")
+        if not user:
+            return go_home(request, db)
+        leave = db.get(LeaveDay, leave_id)
+        if not leave or not find_consultant(db, user, leave.consultant_id):
+            return show_consultants(request, db, user, "Rejected: Leave day not found in your department.", ok=False)
+        day = leave.day
+        db.delete(leave)
+        db.commit()
+        return show_consultants(request, db, user, f"Leave day {day} deleted.")
+
+
+# ---------- Calendars: consultant (own tasks) and planner (whole department) ----------
+
+def month_view(month: str) -> dict:
+    """Weeks of the month for a calendar; ?month=2026-12 selects the month, the default is the current month."""
+    try:
+        first = date.fromisoformat(month + "-01") if month else date.today().replace(day=1)
+    except ValueError:                                     # invalid month in the address: show this month
+        first = date.today().replace(day=1)
+    weeks = calendar.Calendar().monthdatescalendar(first.year, first.month)    # weeks Monday-Sunday
+    previous = (first - timedelta(days=1)).replace(day=1)                     # first day of last month
+    following = date(first.year + first.month // 12, first.month % 12 + 1, 1)  # first day of next month
+    return {"first": first, "weeks": weeks, "start": weeks[0][0], "end": weeks[-1][-1],
+            "previous": previous.strftime("%Y-%m"), "following": following.strftime("%Y-%m")}
+
 
 @app.get("/my-tasks")
 def my_tasks(request: Request, month: str = ""):
-    """Calendar of one month; ?month=2026-12 selects the month, the default is the current month."""
+    """FR-06: the consultant sees only their own tasks, read-only."""
     with SessionLocal() as db:
         user = get_user(request, db, "consultant")
         if not user:
             return go_home(request, db)
-        try:
-            first = date.fromisoformat(month + "-01") if month else date.today().replace(day=1)
-        except ValueError:                                     # invalid month in the address: show this month
-            first = date.today().replace(day=1)
-        weeks = calendar.Calendar().monthdatescalendar(first.year, first.month)    # weeks Monday-Sunday
+        view = month_view(month)
         tasks = db.scalars(select(Task).where(Task.consultant_id == user.consultant_id,
-                                              Task.day >= weeks[0][0], Task.day <= weeks[-1][-1])).all()
+                                              Task.day >= view["start"], Task.day <= view["end"])).all()
         by_day = {}
         for t in tasks:
-            by_day.setdefault(t.day, []).append(t.title)
-        previous = (first - timedelta(days=1)).replace(day=1)                     # first day of last month
-        following = date(first.year + first.month // 12, first.month % 12 + 1, 1)  # first day of next month
-        return render(request, "my_tasks.html", user, weeks=weeks, by_day=by_day, first=first,
-                      previous=previous.strftime("%Y-%m"), following=following.strftime("%Y-%m"))
+            by_day.setdefault(t.day, []).append({"text": t.title, "kind": "task"})
+        return render(request, "my_tasks.html", user, by_day=by_day, link="/my-tasks", **view)
+
+
+@app.get("/calendar")
+def department_calendar(request: Request, month: str = ""):
+    """The planner sees the tasks and leave days of all consultants in their own department (NFR-02)."""
+    with SessionLocal() as db:
+        user = get_user(request, db, "planner")
+        if not user:
+            return go_home(request, db)
+        view = month_view(month)
+        names = {c.id: c.name.split()[0] for c in department_consultants(db, user)}     # "Ayse Demo" -> "Ayse"
+        tasks = db.scalars(select(Task).where(Task.consultant_id.in_(names),
+                                              Task.day >= view["start"], Task.day <= view["end"])).all()
+        leave_days = db.scalars(select(LeaveDay).where(LeaveDay.consultant_id.in_(names),
+                                                       LeaveDay.day >= view["start"], LeaveDay.day <= view["end"])).all()
+        by_day = {}
+        for l in leave_days:
+            by_day.setdefault(l.day, []).append({"text": f"{names[l.consultant_id]}: leave", "kind": "leave"})
+        for t in tasks:
+            by_day.setdefault(t.day, []).append({"text": f"{names[t.consultant_id]}: {t.title}", "kind": "task"})
+        return render(request, "calendar.html", user, by_day=by_day, link="/calendar", **view)

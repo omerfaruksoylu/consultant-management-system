@@ -6,9 +6,13 @@
     <button type="submit">Add</button>
   </form>
   <table>
-    <tr><th>Id</th><th>Name</th></tr>
+    <tr><th>Name</th><th>Consultants</th><th>Planners</th><th></th></tr>
     {% for d in departments %}
-      <tr><td>{{ d.id }}</td><td>{{ d.name }}</td></tr>
+      <tr>
+        <td>{{ d.name }}</td><td>{{ consultants[d.id] }}</td>
+        <td>{{ planners[d.id] | join(", ") or "none" }}</td>
+        <td><a href="/departments/{{ d.id }}">View</a></td>
+      </tr>
     {% endfor %}
   </table>
 {% endblock %}

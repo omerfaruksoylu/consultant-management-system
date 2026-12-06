@@ -1,0 +1,14 @@
+{# Capacity table, used by the planner page and the admin department page #}
+<table>
+  <tr><th>Name</th><th>Working days</th><th>Week of {{ week.strftime("%d %b") }}</th><th>{{ month.strftime("%B %Y") }}</th></tr>
+  {% for c in consultants %}
+    {% set w, m = used[c.id] %}
+    <tr>
+      <td>{{ c.name }}</td><td>{{ c.working_weekdays | weekdays }}</td>
+      <td class="{{ 'full' if w >= c.weekly_limit else '' }}">{{ w }} / {{ c.weekly_limit }} days</td>
+      <td class="{{ 'full' if m >= c.monthly_budget_days else '' }}">{{ m }} / {{ c.monthly_budget_days }} days</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4">No consultants yet.</td></tr>
+  {% endfor %}
+</table>

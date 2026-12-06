@@ -16,7 +16,12 @@
     .calendar td { vertical-align: top; height: 70px; width: 14%; }
     .calendar .other-month { opacity: 0.35; }
     .full { color: #b42318; font-weight: bold; }   /* limit reached: no more tasks in this week or month */
+    header nav li { white-space: nowrap; font-size: 0.9em; padding-left: 0.4rem; padding-right: 0.4rem; }   /* keep menu items on one line */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tabs a { padding: 4px 14px; border: 1px solid #c9d1de; border-radius: 6px; text-decoration: none; }
+    .tabs a.current { background: #0172ad; border-color: #0172ad; color: #fff; }
     .task { background: #e8eefc; border-radius: 4px; padding: 1px 4px; margin-top: 2px; font-size: 0.85em; }
+    .task.leave { background: #fdebd3; color: #8a4b08; }
   </style>
 </head>
 <body>
@@ -25,7 +30,8 @@
       <nav>
         <ul><li><strong>Consultant Management System</strong></li></ul>
         <ul>
-          {% if user.role == "planner" %}<li><a href="/">Assign tasks</a></li><li><a href="/consultants">Consultants</a></li>{% endif %}
+          {% if user.role == "admin" %}<li><a href="/departments">Departments</a></li>{% endif %}
+          {% if user.role == "planner" %}<li><a href="/">Assign tasks</a></li><li><a href="/consultants">Consultants</a></li><li><a href="/calendar">Calendar</a></li>{% endif %}
           <li>{{ user.username }} ({{ user.role }})</li>
           <li><a href="/password">Password</a></li>
           <li><a href="/logout">Log out</a></li>

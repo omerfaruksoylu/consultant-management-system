@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+  <p><a href="/departments">&larr; All departments</a></p>
+  <div class="tabs">
+    {% for d in departments %}
+      <a href="/departments/{{ d.id }}" class="{{ 'current' if d.id == department.id else '' }}">{{ d.name }}</a>
+    {% endfor %}
+  </div>
+
+  <h1>{{ department.name }}</h1>
+
+  <h2>Planners</h2>
+  <p>{% for p in planners %}{{ p.username }}{% if not loop.last %}, {% endif %}{% else %}No planner yet. Add one so this department can be used.{% endfor %}</p>
+  <form method="post" action="/departments/{{ department.id }}/planners">
+    <input type="text" name="username" placeholder="Username" required>
+    <input type="password" name="password" placeholder="Temporary password (min. 8)" minlength="8" required>
+    <button type="submit">Add planner</button>
+  </form>
+
+  <h2>Capacity</h2>
+  {% include "_capacity.html" %}
+
+  <h2>Tasks</h2>
+  <table>
+    <tr><th>Day</th><th>Consultant</th><th>Title</th></tr>
+    {% for t in tasks %}
+      <tr><td>{{ t.day }}</td><td>{{ names[t.consultant_id] }}</td><td>{{ t.title }}</td></tr>
+    {% else %}
+      <tr><td colspan="3">No tasks yet.</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Leave days</h2>
+  <table>
+    <tr><th>Day</th><th>Consultant</th></tr>
+    {% for l in leave_days %}
+      <tr><td>{{ l.day }}</td><td>{{ names[l.consultant_id] }}</td></tr>
+    {% else %}
+      <tr><td colspan="2">No leave days.</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

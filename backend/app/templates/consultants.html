@@ -34,9 +34,12 @@
 
   <h2>Leave days</h2>
   <table>
-    <tr><th>Day</th><th>Consultant</th></tr>
+    <tr><th>Day</th><th>Consultant</th><th></th></tr>
     {% for l in leave_days %}
-      <tr><td>{{ l.day }}</td><td>{{ names[l.consultant_id] }}</td></tr>
+      <tr>
+        <td>{{ l.day }}</td><td>{{ names[l.consultant_id] }}</td>
+        <td><form method="post" action="/leave-days/{{ l.id }}/delete" style="margin: 0"><button type="submit">Delete</button></form></td>
+      </tr>
     {% endfor %}
   </table>
 {% endblock %}

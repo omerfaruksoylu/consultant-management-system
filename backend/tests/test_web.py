@@ -3,7 +3,7 @@ Demo data: IT department with Ayse Demo (id 1, works Mon-Wed, on leave 2026-11-1
 HR department with Mehmet Demo (id 2). Users: admin, planner_it, planner_hr, ayse."""
 from sqlalchemy import func, select
 
-from app.database import LeaveDay, SessionLocal, Task
+from app.database import Department, LeaveDay, SessionLocal, Task, User
 
 
 def login(client, username, password="test-pass"):
@@ -131,3 +131,75 @@ def test_T13_invalid_password_change_is_rejected(client):              # NFR-01
     assert "do not match" in change_password(client, "test-pass", "new-pass-123", "new-pass-999")
     client.get("/logout")
     assert login(client, "planner_it").url.path == "/"                              # password is unchanged
+
+
+def test_T14_duplicate_department_is_rejected(client):                 # FR-02
+    login(client, "admin")
+    page = client.post("/departments", data={"name": " it "}).text      # same name, other case and spaces
+    assert "Rejected: Department IT already exists." in page
+    assert count(Department) == 2
+
+
+def test_T15_admin_switches_between_departments(client):              # FR-02: admin sees every department
+    login(client, "planner_it")
+    assign(client, 1, "2026-11-16", "Ayse task")
+    client.get("/logout")
+    login(client, "admin")
+    it_page = client.get("/departments/1").text
+    assert "Ayse Demo" in it_page and "Ayse task" in it_page and "planner_it" in it_page
+    hr_page = client.get("/departments/2").text
+    assert "Mehmet Demo" in hr_page and "Ayse" not in hr_page            # only the selected department
+    client.get("/logout")
+    login(client, "planner_it")
+    assert client.get("/departments/1", follow_redirects=False).headers["location"] == "/"   # admin only
+
+
+def test_T16_admin_adds_planner_to_new_department(client):             # FR-02: a new department can be used
+    login(client, "admin")
+    client.post("/departments", data={"name": "Accounting"})
+    page = client.post("/departments/3/planners", data={"username": "planner_acc", "password": "temp-pass-1"}).text
+    assert "Planner planner_acc added to Accounting." in page
+    client.get("/logout")
+    login(client, "planner_acc", "temp-pass-1")
+    client.post("/consultants", data={"name": "Can Demo", "working_weekdays": [0, 1],
+                                      "weekly_limit": 2, "monthly_budget_days": 5})
+    with SessionLocal() as db:
+        assert db.scalars(select(Department.name).join(User, User.department_id == Department.id)
+                          .where(User.username == "planner_acc")).one() == "Accounting"
+    assert "Can Demo" in client.get("/consultants").text and "Ayse" not in client.get("/consultants").text
+
+
+def test_T17_invalid_planner_is_rejected(client):                      # FR-02
+    login(client, "admin")
+    assert "Username PLANNER_IT is already used." in client.post(
+        "/departments/2/planners", data={"username": "PLANNER_IT", "password": "temp-pass-1"}).text
+    assert "at least 8 characters" in client.post(
+        "/departments/2/planners", data={"username": "planner_hr2", "password": "short"}).text
+    assert count(User) == 4                                             # only the demo users
+
+
+def test_T18_planner_calendar_shows_department_only(client):           # NFR-02: department calendar
+    login(client, "planner_it")
+    assign(client, 1, "2026-11-16", "Ayse task")
+    client.get("/logout")
+    login(client, "planner_hr")
+    assign(client, 2, "2026-11-16", "Mehmet task")
+    page = client.get("/calendar?month=2026-11").text
+    assert "Mehmet: Mehmet task" in page and "Ayse" not in page          # HR sees only HR
+    client.get("/logout")
+    login(client, "planner_it")
+    page = client.get("/calendar?month=2026-11").text
+    assert "Ayse: Ayse task" in page and "Ayse: leave" in page and "Mehmet" not in page
+
+
+def test_T19_deleted_leave_day_frees_the_day(client):                  # FR-04: correcting a mistake
+    login(client, "planner_hr")
+    with SessionLocal() as db:
+        leave_id = db.scalars(select(LeaveDay.id)).first()               # Ayse's leave day 2026-11-18 (IT)
+    assert "Leave day not found in your department." in client.post(f"/leave-days/{leave_id}/delete").text
+    assert count(LeaveDay) == 1
+    client.get("/logout")
+    login(client, "planner_it")
+    assert "Leave day 2026-11-18 deleted." in client.post(f"/leave-days/{leave_id}/delete").text
+    assert count(LeaveDay) == 0
+    assert "Task assigned" in assign(client, 1, "2026-11-18").text      # the day can be used again
