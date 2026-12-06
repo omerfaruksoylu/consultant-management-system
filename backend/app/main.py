@@ -57,11 +57,11 @@ add_demo_data()
 HOME_PAGE = {"admin": "/departments", "planner": "/", "consultant": "/my-tasks"}
 
 
-def get_user(request: Request, db, role: str):
-    """Return the logged-in user if they have the given role, otherwise None."""
+def get_user(request: Request, db, role: str | None = None):
+    """Return the logged-in user if they have the given role (any role if None), otherwise None."""
     user_id = request.session.get("user_id")
     user = db.get(User, user_id) if user_id else None
-    return user if user and user.role == role else None
+    return user if user and (role is None or user.role == role) else None
 
 
 def go_home(request: Request, db):
@@ -94,6 +94,40 @@ def login(request: Request, username: str = Form(), password: str = Form()):
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
+
+
+# ---------- Every user: change own password (NFR-01) ----------
+
+@app.get("/password")
+def password_page(request: Request):
+    with SessionLocal() as db:
+        user = get_user(request, db)
+        if not user:
+            return go_home(request, db)
+        return render(request, "password.html", user)
+
+
+@app.post("/password")
+def change_password(request: Request, current_password: str = Form(), new_password: str = Form(),
+                    confirm_password: str = Form()):
+    with SessionLocal() as db:
+        user = get_user(request, db)
+        if not user:
+            return go_home(request, db)
+        error = None
+        if not verify_password(current_password, user.password_hash):
+            error = "Current password is wrong."
+        elif len(new_password) < 8:
+            error = "New password must be at least 8 characters."
+        elif new_password != confirm_password:
+            error = "New passwords do not match."
+        elif new_password == current_password:
+            error = "New password must be different from the current one."
+        if error:
+            return render(request, "password.html", user, message=f"Rejected: {error}", ok=False)
+        user.password_hash = hash_password(new_password)          # stored only as salt + hash
+        db.commit()
+        return render(request, "password.html", user, message="Password changed.", ok=True)
 
 
 # ---------- Admin: departments (FR-02) ----------

@@ -107,3 +107,27 @@ def test_T11_capacity_table_shows_used_days(client):                   # FR-05: 
     assert "Week of 16 Nov" in page and "1 / 2 days" in page and "1 / 6 days" in page
     page = assign(client, 1, "2026-11-17").text                         # Tuesday: weekly limit now reached
     assert '<td class="full">2 / 2 days</td>' in page
+
+
+def change_password(client, current, new, confirm=None):
+    data = {"current_password": current, "new_password": new, "confirm_password": confirm or new}
+    return client.post("/password", data=data).text
+
+
+def test_T12_user_changes_own_password(client):                        # NFR-01: each user has an own password
+    login(client, "ayse")
+    assert '<p class="ok">Password changed.</p>' in change_password(client, "test-pass", "ayse-new-pass")
+    client.get("/logout")
+    assert "Wrong username or password." in login(client, "ayse").text            # old password no longer works
+    assert login(client, "ayse", "ayse-new-pass").url.path == "/my-tasks"           # new password works
+    client.get("/logout")
+    assert login(client, "planner_it").url.path == "/"                              # other users are not changed
+
+
+def test_T13_invalid_password_change_is_rejected(client):              # NFR-01
+    login(client, "planner_it")
+    assert "Current password is wrong." in change_password(client, "wrong", "new-pass-123")
+    assert "at least 8 characters" in change_password(client, "test-pass", "short")
+    assert "do not match" in change_password(client, "test-pass", "new-pass-123", "new-pass-999")
+    client.get("/logout")
+    assert login(client, "planner_it").url.path == "/"                              # password is unchanged

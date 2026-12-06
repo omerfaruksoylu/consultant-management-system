@@ -27,6 +27,7 @@
         <ul>
           {% if user.role == "planner" %}<li><a href="/">Assign tasks</a></li><li><a href="/consultants">Consultants</a></li>{% endif %}
           <li>{{ user.username }} ({{ user.role }})</li>
+          <li><a href="/password">Password</a></li>
           <li><a href="/logout">Log out</a></li>
         </ul>
       </nav>
